@@ -15,6 +15,21 @@ function readAccounts() {
 function saveAccounts() {
   localStorage.setItem(KEY, JSON.stringify(accounts));
 }
+// Give every account its own random 10-digit demo number starting with 58.
+function ensureNumbers() {
+  const used = new Set(Object.values(accounts).map(a => a.accountNumber));
+  let changed = false;
+  Object.values(accounts).forEach(a => {
+    if (a.accountNumber) return;
+    do {
+      const random = crypto.getRandomValues(new Uint32Array(1))[0] % 100000000;
+      a.accountNumber = "58" + String(random).padStart(8, "0");
+    } while (used.has(a.accountNumber));
+    used.add(a.accountNumber);
+    changed = true;
+  });
+  if (changed) saveAccounts();
+}
 function money(value) {
   return "₦" + Number(value).toLocaleString("en-NG", {
     minimumFractionDigits: 2, maximumFractionDigits: 2
@@ -49,7 +64,7 @@ function showWallet() {
 function renderWallet() {
   if (!current) return;
   $("welcomeName").textContent = current.name.split(" ")[0];
-  $("accountNumber").textContent = current.phone;
+  $("accountNumber").textContent = current.accountNumber;
   $("balance").textContent = hideBalance ? "₦ ••••••" : money(current.balance);
   $("toggleBalance").textContent = hideBalance ? "Show" : "Hide";
   $("profileShortcut").textContent = current.name.charAt(0).toUpperCase();
@@ -132,9 +147,9 @@ function makeForm(title, fields, action, note = "") {
 function service(action) {
   const forms = {
     transfer: {
-      title: "Transfer to MubkyPay user",
+      title: "Send to MPay user",
       fields: [
-        {label:"Recipient phone number",name:"recipient",type:"tel",inputmode:"tel",placeholder:"Enter demo account phone"},
+        {label:"Recipient account number",name:"recipient",inputmode:"numeric",placeholder:"MubkyPay number starting 58"},
         {label:"Amount (₦)",name:"amount",type:"number",min:"1",placeholder:"Enter amount"},
         {label:"Description (optional)",name:"description",placeholder:"What is this for?"}
       ],
@@ -243,7 +258,8 @@ function showHistory() {
 function showProfile() {
   openPage("My profile", `
     <div class="profile-row"><strong>Name</strong>${escapeHTML(current.name)}</div>
-    <div class="profile-row"><strong>Phone / demo account number</strong>${escapeHTML(current.phone)}</div>
+    <div class="profile-row"><strong>Demo account number</strong>${escapeHTML(current.accountNumber)}</div>
+    <div class="profile-row"><strong>Phone number</strong>${escapeHTML(current.phone)}</div>
     <div class="profile-row"><strong>Username</strong>${escapeHTML(current.username)}</div>
     <div class="profile-row"><strong>Account type</strong>Demo wallet</div>
     <div class="profile-row"><strong>Balance</strong>${money(current.balance)}</div>
@@ -381,6 +397,7 @@ $("registerForm").addEventListener("submit", event => {
     history:[]
   };
   accounts[phone] = current;
+  ensureNumbers();
   saveAccounts();
   localStorage.setItem(SESSION, phone);
   $("registerForm").reset();
@@ -444,17 +461,14 @@ $("pageContent").addEventListener("submit", event => {
   }
 
   if (action === "transfer") {
-    const recipientPhone = cleanPhone(data.recipient);
-    if (recipientPhone === current.phone) {
-      return form.querySelector(".form-message").textContent = "You cannot transfer to your own demo account.";
-    }
-    if (!accounts[recipientPhone]) {
-      return form.querySelector(".form-message").textContent =
-        "Recipient demo account not found. Register another demo account in this browser first.";
-    }
+    const number = cleanPhone(data.recipient);
+    const message = form.querySelector(".form-message");
+    if (number === current.accountNumber) return message.textContent = "You cannot transfer to your own demo account.";
+    const found = Object.values(accounts).find(account => account.accountNumber === number);
+    if (!found) return message.textContent = "No MubkyPay account with that number in this browser.";
     return startTransaction("Demo transfer", amount, "debit", {
-      recipient:recipientPhone,
-      recipientPhone,
+      recipient:number,
+      recipientPhone:found.phone,
       description:data.description || ""
     });
   }
@@ -560,12 +574,12 @@ $("toggleBalance").addEventListener("click", () => {
 });
 $("copyAccount").addEventListener("click", async () => {
   try {
-    await navigator.clipboard.writeText(current.phone);
+    await navigator.clipboard.writeText(current.accountNumber);
     $("copyAccount").textContent = "Copied!";
     setTimeout(() => $("copyAccount").innerHTML =
-      `<strong id="accountNumber">${escapeHTML(current.phone)}</strong> &nbsp; Copy`, 1200);
+      `<strong id="accountNumber">${escapeHTML(current.accountNumber)}</strong> &nbsp; Copy`, 1200);
   } catch {
-    alert("Your demo account number is " + current.phone);
+    alert("Your demo account number is " + current.accountNumber);
   }
 });
 $("profileShortcut").addEventListener("click", showProfile);
@@ -581,4 +595,5 @@ if ("serviceWorker" in navigator && location.protocol !== "file:") {
   });
 }
 
+ensureNumbers();
 restoreSession();

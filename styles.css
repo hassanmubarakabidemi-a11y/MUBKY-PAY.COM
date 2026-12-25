@@ -210,9 +210,32 @@ body.dark .primary { background: var(--green); color: #fff; }
 .quick button, .service-form .quick button, .keypad button, .service-form .keypad button { width: 100%; padding: 12px 0; border-radius: 10px; font-weight: 800; color: var(--ink); background: var(--green-light); }
 .keypad button, .service-form .keypad button { font-size: 20px; background: transparent; border: 1px solid var(--line); }
 .unconfirmed .amount-label, .unconfirmed .amount-input, .unconfirmed .amount-input + div, .unconfirmed button[type="submit"] { display: none; }
-.photo-pick { text-align: center; cursor: pointer; color: var(--green); }
-.photo { display: grid; place-items: center; width: 96px; height: 96px; margin: 0 auto 8px; border-radius: 50%; background: var(--green-light); font-size: 32px; }
-.pin-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 8px 0 12px; }
-.pin-pad button { padding: 14px 0; border-radius: 12px; background: var(--green-light); color: var(--ink); font-size: 22px; font-weight: 800; }
-#pinPanel { align-items: end; padding: 0; }
-#pinPanel .modal-card { width: min(100%, 480px); border-radius: 22px 22px 0 0; max-height: 100%; overflow-y: auto; }
+.photo { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+.avatar { padding: 0; overflow: hidden; }
+.photo-wrap { text-align: center; }
+.photo-circle { width: 96px; height: 96px; margin: 0 auto; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--green-light); color: var(--green); font-size: 36px; font-weight: 800; }
+.receipt-mark.tick { width: 90px; height: 90px; font-size: 54px; font-weight: 900; color: #fff; background: var(--green); animation: pop .5s ease-out; }
+@keyframes pop { 0% { transform: scale(0); } 70% { transform: scale(1.2); } 100% { transform: scale(1); } }
+
+/* Royal blue and gold theme */
+:root { --green: #1f3fae; --green-dark: #162e82; --green-light: #eaeefc; --ink: #141b3c; --muted: #6b7291; --line: #e6e8f3; --gold: #f5b82e; }
+body { background: #f4f5fb; }
+.balance-card { background: linear-gradient(135deg, #132773, #2f57d6); box-shadow: 0 12px 28px #1f3fae40; border-bottom: 5px solid var(--gold); }
+.balance-action { background: var(--gold); color: #141b3c; }
+.quick-grid { background: #fff; border-radius: 20px; padding: 10px 6px; box-shadow: 0 5px 22px #141b3c0c; }
+.quick-item { box-shadow: none; }
+.quick-icon { width: 52px; height: 52px; border-radius: 50%; background: var(--green); color: var(--gold); }
+.service-grid button { background: transparent; }
+.service-grid span { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 50%; background: var(--green-light); }
+.promo { background: linear-gradient(90deg, #f5b82e, #ffd873); color: #141b3c; border-radius: 16px; padding: 16px 18px; margin-bottom: 16px; font-size: 13px; }
+.promo b { display: block; font-size: 16px; margin-bottom: 4px; }
+.bottom-nav { border-radius: 22px 22px 0 0; box-shadow: 0 -6px 22px #141b3c14; }
+.nav-item.active span { background: var(--green); color: var(--gold); border-radius: 14px; padding: 0 14px; }
+body.dark { --ink: #e8ebfa; --muted: #9aa1c4; --line: #2a3158; --surface: #171d3a; --green-light: #252d57; --green-dark: #c3ceff; background: #0d1128; }
+body.dark .quick-grid { background: var(--surface); }
+body.dark .service-grid button { background: transparent; }
+body.dark .text-btn, body.dark .brand { color: #8fa6ff; }
+.people { display: flex; align-items: center; justify-content: center; gap: 14px; margin: 6px 0 18px; }
+.person { display: grid; gap: 8px; justify-items: center; width: 110px; font-size: 12px; }
+.person .photo-circle { width: 72px; height: 72px; font-size: 28px; border: 3px solid var(--gold); }
+.people > span { color: var(--gold); font-size: 28px; }

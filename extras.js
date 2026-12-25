@@ -99,8 +99,8 @@
     if (type === "bank") {
       label.textContent = /^\d{10}$/.test(number) ? "✓ Test Customer " + number.slice(-4) + " (made-up name)" : "";
     } else {
-      const found = Object.hasOwn(accounts, number) && number !== current.phone ? accounts[number] : null;
-      label.textContent = found ? "✓ " + found.name : number.length >= 11 ? "No other demo account found" : "";
+      const found = Object.values(accounts).find(a => a.accountNumber === number && a !== current);
+      label.textContent = found ? "✓ " + found.name : number.length >= 10 ? "No other demo account found" : "";
     }
   });
 
@@ -126,7 +126,7 @@
 (() => {
   const logo = (color, shape) => `<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><rect width="40" height="40" rx="10" fill="${color}"/><g fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${shape}</g></svg>`;
   // One neutral icon for every bank: real bank logos are not used.
-  const icon = logo("#07834b", '<path d="M8 16l12-7 12 7H8zm4 4v8m8-8v8m8-8v8M8 32h24"/>');
+  const icon = logo("#1f3fae", '<path d="M8 16l12-7 12 7H8zm4 4v8m8-8v8m8-8v8M8 32h24"/>');
   const baseService = service;
   service = action => {
     baseService(action);
@@ -141,7 +141,7 @@
       const name = select.value.replace(" - Demo", "");
       const words = name.split(" ");
       const initials = words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2);
-      badge.innerHTML = logo("#07834b", "") .replace("</svg>",
+      badge.innerHTML = logo("#1f3fae", "") .replace("</svg>",
         `<text x="20" y="26" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${initials.toUpperCase()}</text></svg>`);
     };
     select.addEventListener("change", show);
@@ -426,4 +426,135 @@
   startTransaction = (...args) => current.blocked
     ? alert("This demo account is blocked by the admin.")
     : baseStart(...args);
+})();
+
+// Profile picture, success tick and demo receipt sharing.
+(() => {
+  function paintAvatar(box) {
+    const img = document.createElement("img");
+    img.src = current.photo;
+    img.alt = "Profile picture";
+    img.className = "photo";
+    box.replaceChildren(img);
+  }
+  const baseRender = renderWallet;
+  renderWallet = () => {
+    baseRender();
+    if (current && current.photo) paintAvatar($("profileShortcut"));
+  };
+
+  function addPhoto() {
+    const wrap = document.createElement("div");
+    wrap.className = "photo-wrap";
+    const circle = document.createElement("div");
+    circle.className = "photo-circle";
+    if (current.photo) paintAvatar(circle);
+    else circle.textContent = current.name.charAt(0).toUpperCase();
+    const label = document.createElement("label");
+    label.className = "text-btn";
+    label.textContent = current.photo ? "Change picture" : "Add profile picture";
+    const input = document.createElement("input");
+    input.type = "file";
+    input.accept = "image/*";
+    input.hidden = true;
+    input.onchange = () => {
+      const file = input.files[0];
+      if (!file) return;
+      const image = new Image(), url = URL.createObjectURL(file);
+      image.onload = () => {
+        // Crop to a small square so it fits in browser storage.
+        const canvas = document.createElement("canvas");
+        canvas.width = canvas.height = 200;
+        const side = Math.min(image.width, image.height);
+        canvas.getContext("2d").drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 200, 200);
+        URL.revokeObjectURL(url);
+        current.photo = canvas.toDataURL("image/jpeg", 0.8);
+        try { saveAccounts(); } catch { delete current.photo; alert("Not enough browser storage for this picture."); }
+        showProfile();
+      };
+      image.onerror = () => alert("That picture could not be opened. Try a JPG or PNG.");
+      image.src = url;
+    };
+    label.append(input);
+    wrap.append(circle, label);
+    $("pageContent").prepend(wrap);
+  }
+  const baseProfile = showProfile;
+  showProfile = () => { baseProfile(); addPhoto(); };
+  $("profileShortcut").addEventListener("click", addPhoto);
+
+  const baseReceipt = showReceipt;
+  showReceipt = tx => {
+    baseReceipt(tx);
+    const mark = $("pageContent").querySelector(".receipt-mark");
+    mark.textContent = "✓";
+    mark.classList.add("tick");
+    const share = document.createElement("button");
+    share.className = "primary full";
+    share.textContent = "Share demo receipt";
+    share.onclick = async () => {
+      const text = ["*** DEMO ONLY - NO REAL MONEY MOVED ***", "MubkyPay practice receipt",
+        "✅ Demo transaction successful", tx.title, money(tx.amount), tx.date, tx.id,
+        "*** NOT PROOF OF PAYMENT ***"].join("\n");
+      try {
+        if (navigator.share) await navigator.share({ text });
+        else { await navigator.clipboard.writeText(text); alert("Demo receipt copied."); }
+      } catch (error) { if (error.name !== "AbortError") alert(text); }
+    };
+    $("pageContent").querySelector("[data-home]").before(share);
+  };
+  renderWallet();
+})();
+
+// Success screen with selfies, and a button to take one with the front camera.
+(() => {
+  function face(person) {
+    const box = document.createElement("div");
+    box.className = "person";
+    const circle = document.createElement("div");
+    circle.className = "photo-circle";
+    if (person.photo) {
+      const img = document.createElement("img");
+      img.className = "photo";
+      img.src = person.photo;
+      img.alt = person.name;
+      circle.append(img);
+    } else circle.textContent = person.name.charAt(0).toUpperCase();
+    const name = document.createElement("b");
+    name.textContent = person.name;
+    box.append(circle, name);
+    return box;
+  }
+  const baseReceipt = showReceipt;
+  showReceipt = tx => {
+    baseReceipt(tx);
+    if (tx.title !== "Demo transfer" && tx.title !== "Demo bank transfer") return;
+    const receiver = Object.values(accounts).find(a => tx.title === "Demo transfer" && a.accountNumber === tx.details.recipient)
+      || { name: tx.details.network.replace(" - Demo", "") };
+    const row = document.createElement("div");
+    row.className = "people";
+    const arrow = document.createElement("span");
+    arrow.textContent = "➜";
+    row.append(face(current), arrow, face(receiver));
+    $("pageContent").querySelector(".receipt h1").after(row);
+  };
+
+  // Phones open the front camera; computers open a file picker.
+  const baseProfile = showProfile;
+  const addSelfie = () => {
+    const picker = $("pageContent").querySelector('.photo-wrap input[type="file"]');
+    const button = document.createElement("button");
+    button.className = "text-btn";
+    button.textContent = "📷 Take a selfie";
+    button.onclick = () => {
+      picker.setAttribute("capture", "user");
+      picker.click();
+    };
+    picker.closest("label").addEventListener("click", event => {
+      if (event.target !== picker) picker.removeAttribute("capture");
+    });
+    $("pageContent").querySelector(".photo-wrap").append(document.createElement("br"), button);
+  };
+  showProfile = () => { baseProfile(); addSelfie(); };
+  $("profileShortcut").addEventListener("click", addSelfie);
 })();
