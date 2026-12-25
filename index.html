@@ -1,6 +1,6 @@
-
 <!DOCTYPE html>
 <html lang="en">
+
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -12,154 +12,188 @@
   <link rel="manifest" href="manifest.json">
   <link rel="stylesheet" href="styles.css">
 </head>
+
 <body>
-<main class="app">
-  <header class="topbar">
-    <div class="brand"><img src="icon.svg" alt="">MUBKY<span>PAY</span></div>
-    <div class="top-actions">
-      <span class="demo-tag">DEMO</span>
-      <button id="notificationBtn" class="icon-btn" aria-label="Notifications">♧</button>
-    </div>
-  </header>
-
-  <section id="auth" class="auth-wrap">
-    <div class="auth-card">
-      <img class="logo-mark" src="icon.svg" alt="MubkyPay logo">
-      <h1 id="authTitle">Create your account</h1>
-      <p class="muted">Your everyday demo wallet.</p>
-
-      <form id="registerForm">
-        <label for="fullName">Full name</label>
-        <input id="fullName" autocomplete="name" placeholder="Enter your name" required>
-
-        <label for="phone">Phone number</label>
-        <input id="phone" type="tel" inputmode="tel" autocomplete="tel"
-          placeholder="e.g. 08012345678" maxlength="16" required>
-
-        <label for="username">Username</label>
-        <input id="username" autocomplete="username" placeholder="Choose a username" required>
-
-        <label for="password">Demo password</label>
-        <input id="password" type="password" autocomplete="new-password"
-          placeholder="Create a password" minlength="4" required>
-
-        <label for="newPin">4-digit demo Transfer PIN</label>
-        <input id="newPin" type="password" inputmode="numeric"
-          maxlength="4" pattern="[0-9]{4}" placeholder="Choose 4 digits" required>
-
-        <button class="primary full">Create demo account</button>
-      </form>
-
-      <form id="loginForm" hidden>
-        <label for="loginUser">Username or phone number</label>
-        <input id="loginUser" autocomplete="username" required>
-        <label for="loginPassword">Password</label>
-        <input id="loginPassword" type="password"
-          autocomplete="current-password" required>
-        <button class="primary full">Login</button>
-      </form>
-
-      <p id="authMessage" class="message" aria-live="polite"></p>
-      <button id="switchAuth" class="text-btn">Already registered? Login</button>
-    </div>
-    <p class="disclaimer">MubkyPay is an independent wallet simulation, not a bank.</p>
-  </section>
-
-  <section id="wallet" hidden>
-    <div class="welcome-row">
-      <div>
-        <p class="muted">Welcome back,</p>
-        <h2 id="welcomeName">User</h2>
+  <main class="app">
+    <header class="topbar">
+      <div class="brand"><img src="icon.svg" alt="">MUBKY<span>PAY</span></div>
+      <div class="top-actions">
+        <span class="demo-tag">DEMO</span>
+        <button id="notificationBtn" class="icon-btn" aria-label="Notifications">♧</button>
       </div>
-      <button id="profileShortcut" class="avatar">U</button>
-    </div>
+    </header>
 
-    <section class="balance-card">
-      <div class="balance-heading">
-        <span>Wallet balance <small>(demo)</small></span>
-        <button id="toggleBalance" class="balance-toggle">Hide</button>
+    <section id="auth" class="auth-wrap">
+      <div class="auth-card">
+        <img class="logo-mark" src="icon.svg" alt="MubkyPay logo">
+        <h1 id="authTitle">Create your account</h1>
+        <p class="muted">Your everyday demo wallet.</p>
+
+        <form id="registerForm">
+          <label for="fullName">Full name</label>
+          <input id="fullName" autocomplete="name" placeholder="Enter your name" required>
+
+          <label for="phone">Phone number</label>
+          <input id="phone" type="tel" inputmode="tel" autocomplete="tel" placeholder="e.g. 08012345678" maxlength="16"
+            required>
+
+          <label for="username">Username</label>
+          <input id="username" autocomplete="username" placeholder="Choose a username" required>
+
+          <label for="password">Demo password</label>
+          <input id="password" type="password" autocomplete="new-password" placeholder="Create a password" minlength="4"
+            required>
+
+          <label for="newPin">4-digit demo Transfer PIN</label>
+          <input id="newPin" type="password" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"
+            placeholder="Choose 4 digits" required>
+
+          <button class="primary full">Create demo account</button>
+        </form>
+
+        <form id="loginForm" hidden>
+          <label for="loginUser">Username or phone number</label>
+          <input id="loginUser" autocomplete="username" required>
+          <label for="loginPassword">Password</label>
+          <input id="loginPassword" type="password" autocomplete="current-password" required>
+          <button class="primary full">Login</button>
+        </form>
+
+        <p id="authMessage" class="message" aria-live="polite"></p>
+        <button id="switchAuth" class="text-btn">Already registered? Login</button>
       </div>
-      <h1 id="balance">₦0.00</h1>
-      <div class="balance-footer">
-        <span>Account number</span>
-        <button id="copyAccount" class="copy-account">
-          <strong id="accountNumber"></strong> &nbsp; Copy
-        </button>
+      <p class="disclaimer">MubkyPay is an independent wallet simulation, not a bank.</p>
+    </section>
+
+    <section id="wallet" hidden>
+      <div class="welcome-row">
+        <div>
+          <p class="muted">Welcome back,</p>
+          <h2 id="welcomeName">User</h2>
+        </div>
+        <button id="profileShortcut" class="avatar">U</button>
       </div>
-      <div class="balance-actions">
-        <button data-action="add" class="balance-action">＋ Add money</button>
-        <button data-action="withdraw" class="balance-action">↗ Withdraw</button>
+
+      <section class="balance-card">
+        <div class="balance-heading">
+          <span>Wallet balance <small>(demo)</small></span>
+          <button id="toggleBalance" class="balance-toggle">Hide</button>
+        </div>
+        <h1 id="balance">₦0.00</h1>
+        <div class="balance-footer">
+          <span>Account number</span>
+          <button id="copyAccount" class="copy-account">
+            <strong id="accountNumber"></strong> &nbsp; Copy
+          </button>
+        </div>
+        <div class="balance-actions">
+          <button data-action="add" class="balance-action">＋ Add money</button>
+          <button data-action="withdraw" class="balance-action">↗ Withdraw</button>
+        </div>
+      </section>
+
+      <section class="quick-grid">
+        <button class="quick-item" data-action="transfer"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M5 18V6l7 8 7-8v12" />
+            </svg></span><b>To MPay</b></button>
+        <button class="quick-item" data-action="bank"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M3 9l9-5 9 5H3zm3 3v6m4-6v6m4-6v6m4-6v6M3 21h18" />
+            </svg></span><b>To Bank</b></button>
+        <button class="quick-item" data-action="airtime"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <rect x="7" y="2" width="10" height="20" rx="2" />
+              <path d="M11 18h2" />
+            </svg></span><b>Airtime</b></button>
+        <button class="quick-item" data-action="data"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24"
+              aria-hidden="true">
+              <path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01" />
+            </svg></span><b>Data</b></button>
+      </section>
+
+      <div class="promo"><b>Earn demo cashback</b>Get 1% back on airtime and data.</div>
+
+      <section class="panel">
+        <div class="section-heading">
+          <h3>More services</h3><span class="muted">Explore</span>
+        </div>
+        <div class="service-grid">
+          <button data-action="savings"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx='12' cy='12' r='9' />
+                <path d='M12 8v8m-4-4h8' />
+              </svg></span>Savings</button>
+          <button data-action="card"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x='3' y='5' width='18' height='14' rx='2' />
+                <path d='M3 10h18' />
+              </svg></span>Card</button>
+          <button data-action="bills"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6" />
+              </svg></span>Bills</button>
+          <button data-action="electricity"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="M13 2 4 14h7l-1 8 9-12h-7z" />
+              </svg></span>Electricity</button>
+          <button data-action="tv"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <rect x="3" y="7" width="18" height="13" rx="2" />
+                <path d="m8 2 4 5 4-5" />
+              </svg></span>TV</button>
+          <button data-action="education"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <path d="m2 9 10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5" />
+              </svg></span>Education</button>
+          <button data-action="history"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path d="M12 7v5l3 2" />
+              </svg></span>History</button>
+        </div>
+      </section>
+
+      <section class="panel">
+        <div class="section-heading">
+          <h3>Recent transactions</h3>
+          <button class="text-btn" data-action="history">See all</button>
+        </div>
+        <div id="recentTransactions" class="transaction-list">
+          <p class="muted">Your demo transactions will appear here.</p>
+        </div>
+      </section>
+
+      <p class="disclaimer">DEMO ONLY real money is accepted, stored or transferred.</p>
+    </section>
+
+    <section id="page" hidden>
+      <div class="page-heading">
+        <button id="backHome" class="back-btn">←</button>
+        <h2 id="pageTitle">Service</h2>
+      </div>
+      <div id="pageContent" class="panel"></div>
+    </section>
+
+    <section id="pinPanel" class="modal-layer" hidden>
+      <div class="modal-card">
+        <button id="closePin" class="modal-close">×</button>
+        <h2>Confirm demo transaction</h2>
+        <p id="pinSummary" class="muted"></p>
+        <p>Enter your four-digit demo PIN.</p>
+        <div class="pin-boxes">
+          <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 1">
+          <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 2">
+          <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 3">
+          <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 4">
+        </div>
+        <p id="pinMessage" class="message" aria-live="polite"></p>
+        <button id="cancelPin" class="text-btn">Cancel</button>
       </div>
     </section>
 
-    <section class="quick-grid">
-      <button class="quick-item" data-action="transfer"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18V6l7 8 7-8v12"/></svg></span><b>To MPay</b></button>
-      <button class="quick-item" data-action="bank"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9l9-5 9 5H3zm3 3v6m4-6v6m4-6v6m4-6v6M3 21h18"/></svg></span><b>To Bank</b></button>
-      <button class="quick-item" data-action="airtime"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg></span><b>Airtime</b></button>
-      <button class="quick-item" data-action="data"><span class="quick-icon"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0M12 20h.01"/></svg></span><b>Data</b></button>
-    </section>
-
-    <div class="promo"><b>Earn demo cashback</b>Get 1% back on airtime and data.</div>
-
-    <section class="panel">
-      <div class="section-heading"><h3>More services</h3><span class="muted">Explore</span></div>
-      <div class="service-grid">
-        <button data-action="savings"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx='12' cy='12' r='9'/><path d='M12 8v8m-4-4h8'/></svg></span>Savings</button>
-        <button data-action="card"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x='3' y='5' width='18' height='14' rx='2'/><path d='M3 10h18'/></svg></span>Card</button>
-        <button data-action="bills"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6"/></svg></span>Bills</button>
-        <button data-action="electricity"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg></span>Electricity</button>
-        <button data-action="tv"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="7" width="18" height="13" rx="2"/><path d="m8 2 4 5 4-5"/></svg></span>TV</button>
-        <button data-action="education"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="m2 9 10-5 10 5-10 5zM6 11v5c3 3 9 3 12 0v-5"/></svg></span>Education</button>
-        <button data-action="history"><span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></span>History</button>
-      </div>
-    </section>
-
-    <section class="panel">
-      <div class="section-heading">
-        <h3>Recent transactions</h3>
-        <button class="text-btn" data-action="history">See all</button>
-      </div>
-      <div id="recentTransactions" class="transaction-list">
-        <p class="muted">Your demo transactions will appear here.</p>
-      </div>
-    </section>
-
-    <p class="disclaimer">DEMO ONLY · No real money is accepted, stored or transferred.</p>
-  </section>
-
-  <section id="page" hidden>
-    <div class="page-heading">
-      <button id="backHome" class="back-btn">←</button>
-      <h2 id="pageTitle">Service</h2>
-    </div>
-    <div id="pageContent" class="panel"></div>
-  </section>
-
-  <section id="pinPanel" class="modal-layer" hidden>
-    <div class="modal-card">
-      <button id="closePin" class="modal-close">×</button>
-      <h2>Confirm demo transaction</h2>
-      <p id="pinSummary" class="muted"></p>
-      <p>Enter your four-digit demo PIN.</p>
-      <div class="pin-boxes">
-        <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 1">
-        <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 2">
-        <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 3">
-        <input class="pin" maxlength="1" inputmode="numeric" aria-label="PIN digit 4">
-      </div>
-      <p id="pinMessage" class="message" aria-live="polite"></p>
-      <button id="cancelPin" class="text-btn">Cancel</button>
-    </div>
-  </section>
-
-  <nav id="bottomNav" class="bottom-nav" hidden>
-    <button class="nav-item active" data-nav="home"><span>⌂</span>Home</button>
-    <button class="nav-item" data-nav="rewards"><span>☆</span>Rewards</button>
-    <button class="nav-item" data-nav="history"><span>◷</span>History</button>
-    <button class="nav-item" data-nav="profile"><span>♙</span>Me</button>
-  </nav>
-</main>
-<script src="app.js"></script>
-<script src="extras.js"></script>
+    <nav id="bottomNav" class="bottom-nav" hidden>
+      <button class="nav-item active" data-nav="home"><span>⌂</span>Home</button>
+      <button class="nav-item" data-nav="rewards"><span>☆</span>Rewards</button>
+      <button class="nav-item" data-nav="history"><span>◷</span>History</button>
+      <button class="nav-item" data-nav="profile"><span>♙</span>Me</button>
+    </nav>
+  </main>
+  <script src="app.js"></script>
+  <script src="extras.js"></script>
 </body>
+
 </html>
