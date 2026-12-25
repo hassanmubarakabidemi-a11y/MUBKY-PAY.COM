@@ -1,0 +1,429 @@
+// Extra demo features: savings, virtual card, cashback, notifications.
+(() => {
+  const baseService = service, baseAddHistory = addHistory;
+
+  addHistory = (title, amount, type, details = {}) => {
+    if (details.savings) current.savings = (current.savings || 0) + (details.savings === "in" ? amount : -amount);
+    if (details.redeem) current.cashback = 0;
+    if (title === "Demo airtime purchase" || title === "Demo data purchase")
+      current.cashback = (current.cashback || 0) + Math.floor(amount) / 100;
+    baseAddHistory(title, amount, type, details);
+  };
+
+  function showSavings() {
+    openPage("Savings", `
+      <p class="muted">Demo savings</p><h1>${money(current.savings || 0)}</h1>
+      <form id="savingsForm">
+        <label>Amount (₦)</label><input name="amount" type="number" min="1" required>
+        <button class="primary full" value="in">Save money</button>
+        <button class="primary full" value="out">Move back to wallet</button>
+      </form>`);
+    $("savingsForm").onsubmit = event => {
+      event.preventDefault();
+      const amount = Number(new FormData(event.target).get("amount"));
+      const way = event.submitter.value;
+      if (way === "out" && amount > (current.savings || 0)) return alert("You have not saved that much.");
+      startTransaction(way === "in" ? "Moved to demo savings" : "Moved from demo savings",
+        amount, way === "in" ? "debit" : "credit", { savings: way });
+    };
+  }
+  function showCard() {
+    openPage("Demo card", `
+      <div class="balance-card">
+        <b>MubkyPay DEMO CARD</b>
+        <h2>0000 0000 0000 0000</h2>
+        <span>${escapeHTML(current.name)} · ${current.frozen ? "FROZEN" : "Active"}</span>
+      </div>
+      <button id="freezeCard" class="primary full">${current.frozen ? "Unfreeze" : "Freeze"} card</button>
+      <p class="form-note">Display only. This card cannot be used to pay.</p>`);
+    $("freezeCard").onclick = () => { current.frozen = !current.frozen; saveAccounts(); showCard(); };
+  }
+  showRewards = () => {
+    openPage("Rewards", `
+      <div class="receipt"><div class="receipt-mark">☆</div><h3>Demo cashback</h3>
+      <h1>${money(current.cashback || 0)}</h1>
+      <p class="muted">Get 1% demo cashback on airtime and data.</p></div>
+      <button id="redeem" class="primary full">Move to wallet</button>`);
+    setActiveNav("rewards");
+    $("redeem").onclick = () => {
+      if (!current.cashback) return alert("No cashback yet. Try demo airtime or data.");
+      startTransaction("Demo cashback", current.cashback, "credit", { redeem: true });
+    };
+  };
+  service = action => {
+    if (action === "savings") return showSavings();
+    if (action === "card") return showCard();
+    baseService(action);
+  };
+
+  const old = $("notificationBtn"), bell = old.cloneNode(true);
+  old.replaceWith(bell);
+  bell.onclick = () => {
+    if (!current) return alert("Log in to see notifications.");
+    openPage("Notifications", current.history.length
+      ? current.history.slice(0, 10).map(transactionHTML).join("")
+      : '<p class="muted">No notifications yet.</p>');
+  };
+})();
+
+// Auto name check, plus MubkyPay's own demo alert sound.
+(() => {
+  function alertSound(words) {
+    try {
+      const audio = new (window.AudioContext || window.webkitAudioContext)();
+      [523, 784].forEach((frequency, i) => {
+        const osc = audio.createOscillator(), gain = audio.createGain();
+        const start = audio.currentTime + i * 0.18;
+        osc.frequency.value = frequency;
+        gain.gain.setValueAtTime(0.2, start);
+        gain.gain.exponentialRampToValueAtTime(0.001, start + 0.3);
+        osc.connect(gain).connect(audio.destination);
+        osc.start(start); osc.stop(start + 0.3);
+      });
+      if (window.speechSynthesis) speechSynthesis.speak(new SpeechSynthesisUtterance(words));
+    } catch (e) { console.log("Sound not available", e); }
+  }
+
+  $("pageContent").addEventListener("input", event => {
+    const form = event.target.closest("[data-service-form]");
+    if (!form || event.target.name !== "recipient") return;
+    const type = form.dataset.serviceForm;
+    if (type !== "transfer" && type !== "bank") return;
+    let label = form.querySelector(".account-name");
+    if (!label) {
+      label = document.createElement("p");
+      label.className = "message account-name";
+      event.target.after(label);
+    }
+    const number = cleanPhone(event.target.value);
+    if (type === "bank") {
+      label.textContent = /^\d{10}$/.test(number) ? "✓ Test Customer " + number.slice(-4) + " (made-up name)" : "";
+    } else {
+      const found = Object.hasOwn(accounts, number) && number !== current.phone ? accounts[number] : null;
+      label.textContent = found ? "✓ " + found.name : number.length >= 11 ? "No other demo account found" : "";
+    }
+  });
+
+  const baseReceipt = showReceipt;
+  showReceipt = tx => {
+    baseReceipt(tx);
+    alertSound(`Demo transaction successful. ${tx.amount} naira.`);
+  };
+
+  // Announce money received, once, when the receiver opens their wallet.
+  const baseWallet = showWallet;
+  showWallet = () => {
+    baseWallet();
+    const fresh = current.history.filter(tx => tx.title === "Received demo transfer" && !tx.seen);
+    if (!fresh.length) return;
+    fresh.forEach(tx => tx.seen = true);
+    saveAccounts();
+    alertSound(`Demo payment received in M Pay. ${fresh.reduce((sum, tx) => sum + tx.amount, 0)} naira.`);
+  };
+})();
+
+// Original logos for the made-up banks, shown beside the bank picker.
+(() => {
+  const logo = (color, shape) => `<svg viewBox="0 0 40 40" width="44" height="44" aria-hidden="true"><rect width="40" height="40" rx="10" fill="${color}"/><g fill="none" stroke="#fff" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">${shape}</g></svg>`;
+  // One neutral icon for every bank: real bank logos are not used.
+  const icon = logo("#07834b", '<path d="M8 16l12-7 12 7H8zm4 4v8m8-8v8m8-8v8M8 32h24"/>');
+  const baseService = service;
+  service = action => {
+    baseService(action);
+    if (action !== "bank") return;
+    const select = $("pageContent").querySelector('select[name="network"]');
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;gap:10px";
+    const badge = document.createElement("span");
+    select.before(row);
+    row.append(badge, select);
+    const show = () => {
+      const name = select.value.replace(" - Demo", "");
+      const words = name.split(" ");
+      const initials = words.length > 1 ? words[0][0] + words[1][0] : name.slice(0, 2);
+      badge.innerHTML = logo("#07834b", "") .replace("</svg>",
+        `<text x="20" y="26" text-anchor="middle" font-size="16" font-weight="800" fill="#fff">${initials.toUpperCase()}</text></svg>`);
+    };
+    select.addEventListener("change", show);
+    show();
+  };
+})();
+
+// Bank transfer receipts: hide most of the account number and stamp them as demo.
+(() => {
+  const baseAddHistory = addHistory, baseReceipt = showReceipt;
+  addHistory = (title, amount, type, details = {}) => {
+    if (title === "Demo bank transfer") details = { ...details, recipient: "******" + details.recipient.slice(-4) };
+    baseAddHistory(title, amount, type, details);
+  };
+  showReceipt = tx => {
+    baseReceipt(tx);
+    if (tx.title !== "Demo bank transfer") return;
+    const stamp = document.createElement("div");
+    stamp.textContent = "DEMO ONLY · NO MONEY SENT";
+    stamp.style.cssText = "border:3px dashed #bd4c43;color:#bd4c43;font-weight:900;text-align:center;padding:12px;margin:12px 0;font-size:18px";
+    $("pageContent").querySelector(".receipt h1").after(stamp);
+  };
+})();
+
+// Fingerprint / face login using the device's own screen lock (WebAuthn).
+// Demo only: a real app must verify the signature on a server.
+(() => {
+  const supported = window.isSecureContext && !!window.PublicKeyCredential;
+  const random = () => crypto.getRandomValues(new Uint8Array(32));
+  const encode = buffer => btoa(String.fromCharCode(...new Uint8Array(buffer)));
+  const decode = text => Uint8Array.from(atob(text), c => c.charCodeAt(0));
+
+  async function enable() {
+    if (!supported) return alert("Fingerprint login needs the app to be opened from an https:// address or localhost.");
+    try {
+      const credential = await navigator.credentials.create({ publicKey: {
+        challenge: random(), rp: { name: "MubkyPay Demo" },
+        user: { id: random(), name: current.username, displayName: current.name },
+        pubKeyCredParams: [{ type: "public-key", alg: -7 }, { type: "public-key", alg: -257 }],
+        authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
+        timeout: 60000
+      }});
+      current.fingerprint = encode(credential.rawId);
+      saveAccounts();
+      alert("Fingerprint login is on. Log out to try it.");
+    } catch { alert("Fingerprint setup was cancelled or is not available on this device."); }
+  }
+
+  async function login() {
+    if (!supported) return showMessage("authMessage", "Open the app from an https:// address to use fingerprint.");
+    const identity = $("loginUser").value.trim().toLowerCase();
+    const enrolled = Object.values(accounts).filter(a => a.fingerprint &&
+      (!identity || a.username === identity || a.phone === identity));
+    if (!enrolled.length) return showMessage("authMessage", "Log in with your password, then turn on fingerprint under Me.");
+    try {
+      const result = await navigator.credentials.get({ publicKey: {
+        challenge: random(), userVerification: "required", timeout: 60000,
+        allowCredentials: enrolled.map(a => ({ type: "public-key", id: decode(a.fingerprint) }))
+      }});
+      const found = enrolled.find(a => a.fingerprint === encode(result.rawId));
+      if (!found) throw new Error("Unknown credential");
+      current = found;
+      localStorage.setItem(SESSION, found.phone);
+      $("loginForm").reset();
+      showMessage("authMessage", "");
+      showWallet();
+    } catch { showMessage("authMessage", "Fingerprint not confirmed. Use your password."); }
+  }
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = "primary full";
+  button.textContent = "Login with fingerprint";
+  button.onclick = login;
+  $("loginForm").append(button);
+
+  function addToggle() {
+    const toggle = document.createElement("button");
+    toggle.className = "primary full";
+    toggle.textContent = current.fingerprint ? "Turn off fingerprint login" : "Turn on fingerprint login";
+    toggle.onclick = async () => {
+      if (current.fingerprint) { delete current.fingerprint; saveAccounts(); }
+      else await enable();
+      showProfile();
+    };
+    $("pageContent").querySelector("[data-logout]").before(toggle);
+  }
+  const baseProfile = showProfile;
+  showProfile = () => { baseProfile(); addToggle(); };
+  $("profileShortcut").addEventListener("click", addToggle);
+})();
+
+// Dark mode, history search, spending summary and password change.
+(() => {
+  const theme = () => { try { return localStorage.getItem("mubkypay_theme"); } catch { return ""; } };
+  document.body.classList.toggle("dark", theme() === "dark");
+
+  function showSummary() {
+    const month = new Date();
+    const list = current.history.filter(tx => {
+      const date = new Date(Number(tx.id.slice(2)));
+      return date.getMonth() === month.getMonth() && date.getFullYear() === month.getFullYear();
+    });
+    const total = type => list.filter(tx => tx.type === type).reduce((sum, tx) => sum + tx.amount, 0);
+    const groups = {};
+    list.filter(tx => tx.type === "debit").forEach(tx => groups[tx.title] = (groups[tx.title] || 0) + tx.amount);
+    const line = (name, value) => `<div class="receipt-line"><span>${escapeHTML(name)}</span><strong>${money(value)}</strong></div>`;
+    openPage("This month", line("Money in", total("credit")) + line("Money out", total("debit")) +
+      "<h3>Where it went</h3>" + (Object.entries(groups).map(([k, v]) => line(k, v)).join("") || '<p class="muted">Nothing spent yet.</p>'));
+  }
+  function changePassword() {
+    openPage("Change password", `<form id="passwordForm">
+      <label>Current demo password</label><input name="old" type="password" required>
+      <label>New demo password</label><input name="next" type="password" minlength="4" required>
+      <button class="primary full">Save password</button></form>`);
+    $("passwordForm").onsubmit = event => {
+      event.preventDefault();
+      const data = new FormData(event.target);
+      if (data.get("old") !== current.password) return alert("Current password is incorrect.");
+      current.password = data.get("next");
+      saveAccounts();
+      alert("Demo password updated.");
+      showProfile();
+    };
+  }
+
+  const baseHistory = showHistory;
+  showHistory = () => {
+    baseHistory();
+    const search = document.createElement("input");
+    search.placeholder = "Search transactions";
+    search.oninput = () => $("pageContent").querySelectorAll(".transaction").forEach(row =>
+      row.hidden = !row.textContent.toLowerCase().includes(search.value.toLowerCase()));
+    $("pageContent").querySelector("h3").after(search);
+    const summary = document.createElement("button");
+    summary.className = "primary full";
+    summary.textContent = "Spending summary";
+    summary.onclick = showSummary;
+    search.after(summary);
+  };
+
+  function addSettings() {
+    const make = (text, run) => {
+      const button = document.createElement("button");
+      button.className = "primary full";
+      button.textContent = text;
+      button.onclick = run;
+      $("pageContent").querySelector("[data-logout]").before(button);
+    };
+    make("Change password", changePassword);
+    make("Dark mode on/off", () => {
+      const dark = document.body.classList.toggle("dark");
+      try { localStorage.setItem("mubkypay_theme", dark ? "dark" : "light"); } catch {}
+    });
+  }
+  const baseProfile = showProfile;
+  showProfile = () => { baseProfile(); addSettings(); };
+  $("profileShortcut").addEventListener("click", addSettings);
+})();
+
+// Amount keypad and quick amounts for every amount box.
+(() => {
+  function addKeypad(input) {
+    if (input.dataset.keypad) return;
+    input.dataset.keypad = "1";
+    input.inputMode = "none";       // hide the phone keyboard
+    input.step = "0.01";
+    input.classList.add("amount-input");
+    const pad = document.createElement("div");
+    const keys = (list, type) => `<div class="${type}">` + list.map(k =>
+      `<button type="button" data-key="${k}">${type === "quick" ? "₦" + Number(k).toLocaleString() : k}</button>`).join("") + "</div>";
+    pad.innerHTML = keys(["500", "1000", "2000", "5000", "10000", "20000"], "quick") +
+      keys(["1","2","3","4","5","6","7","8","9",".","0","⌫"], "keypad");
+    let text = input.value;
+    input.addEventListener("input", () => text = input.value);
+    pad.onclick = event => {
+      const button = event.target.closest("[data-key]");
+      if (!button) return;
+      const key = button.dataset.key;
+      if (button.parentElement.className === "quick") text = key;
+      else if (key === "⌫") text = text.slice(0, -1);
+      else {
+        const next = (text === "" && key === "." ? "0." : text + key);
+        if (/^\d{0,9}(\.\d{0,2})?$/.test(next)) text = next;
+      }
+      input.value = text.endsWith(".") ? text.slice(0, -1) : text;
+    };
+    input.after(pad);
+  }
+  new MutationObserver(() => $("pageContent").querySelectorAll('input[name="amount"]').forEach(addKeypad))
+    .observe($("pageContent"), { childList: true, subtree: true });
+
+  // Notes are optional.
+  const baseService = service;
+  service = action => {
+    baseService(action);
+    const note = $("pageContent").querySelector('input[name="description"]');
+    if (note) note.required = false;
+  };
+})();
+
+// Transfers: show the amount keypad only after the account name is confirmed.
+(() => {
+  const baseService = service;
+  service = action => {
+    baseService(action);
+    if (action !== "transfer" && action !== "bank") return;
+    const form = $("pageContent").querySelector("[data-service-form]");
+    form.querySelector('input[name="amount"]').previousElementSibling.classList.add("amount-label");
+    form.classList.add("unconfirmed");
+  };
+  // Runs after the name check above has updated its label.
+  $("pageContent").addEventListener("input", event => {
+    if (event.target.name !== "recipient") return;
+    const form = event.target.closest("[data-service-form]");
+    const label = form && form.querySelector(".account-name");
+    if (label) form.classList.toggle("unconfirmed", !label.textContent.startsWith("✓"));
+  });
+})();
+
+// Welcome greeting after sign up or login.
+(() => {
+  const baseWallet = showWallet;
+  showWallet = () => {
+    if (window.speechSynthesis)
+      speechSynthesis.speak(new SpeechSynthesisUtterance(`Welcome to Mubky Pay, ${current.name.split(" ")[0]}.`));
+    baseWallet();
+  };
+})();
+
+// Demo loan: one at a time, up to N50,000, with a flat 5% demo fee.
+(() => {
+  const baseAddHistory = addHistory;
+  addHistory = (title, amount, type, details = {}) => {
+    if (details.loan === "take") current.loan = Math.round(amount * 105) / 100;
+    if (details.loan === "repay") current.loan = Math.round((current.loan - amount) * 100) / 100;
+    baseAddHistory(title, amount, type, details);
+  };
+
+  function showLoan() {
+    const owed = current.loan || 0;
+    openPage("Demo loan", `
+      <p class="muted">You owe</p><h1>${money(owed)}</h1>
+      <p class="form-note">Practice only. Borrow up to ₦50,000 of demo money. A 5% demo fee is added.</p>
+      <form id="loanForm">
+        <label>${owed ? "Amount to repay" : "Amount to borrow"} (₦)</label>
+        <input name="amount" type="number" min="1" required>
+        <button class="primary full">${owed ? "Repay" : "Borrow"}</button>
+      </form>`);
+    $("loanForm").onsubmit = event => {
+      event.preventDefault();
+      const amount = Number(new FormData(event.target).get("amount"));
+      if (owed) {
+        if (amount > owed) return alert("That is more than you owe.");
+        startTransaction("Demo loan repayment", amount, "debit", { loan: "repay" });
+      } else {
+        if (amount > 50000) return alert("The demo limit is ₦50,000.");
+        startTransaction("Demo loan", amount, "credit", { loan: "take" });
+      }
+    };
+  }
+  const baseService = service;
+  service = action => action === "loan" ? showLoan() : baseService(action);
+
+  const button = document.createElement("button");
+  button.dataset.action = "loan";
+  button.innerHTML = '<span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="3"/></svg></span>Loan';
+  document.querySelector(".service-grid").append(button);
+})();
+
+// Keep in step with the admin page, and stop blocked accounts transacting.
+(() => {
+  window.addEventListener("storage", event => {
+    if (event.key !== KEY) return;
+    accounts = readAccounts();
+    if (!current) return;
+    current = accounts[current.phone] || null;
+    if (!current) return logout();
+    if (!$("wallet").hidden) renderWallet();
+  });
+  const baseStart = startTransaction;
+  startTransaction = (...args) => current.blocked
+    ? alert("This demo account is blocked by the admin.")
+    : baseStart(...args);
+})();
