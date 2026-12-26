@@ -255,7 +255,7 @@
   function changePassword() {
     openPage("Change password", `<form id="passwordForm">
       <label>Current demo password</label><input name="old" type="password" required>
-      <label>New demo password</label><input name="next" type="password" minlength="4" required>
+      <label>New demo password</label><input name="next" type="password" minlength="8" required>
       <button class="primary full">Save password</button></form>`);
     $("passwordForm").onsubmit = event => {
       event.preventDefault();
@@ -558,3 +558,415 @@
   showProfile = () => { baseProfile(); addSelfie(); };
   $("profileShortcut").addEventListener("click", addSelfie);
 })();
+
+// Demo currency wallets. Fixed sample rates: CBN official rates shown on nairatoday.com, 26 Dec 2026.
+(() => {
+  const RATES = { USD: 1399.94, GBP: 1786.04, EUR: 1494.71, GHS: 116.18, CAD: 974.32, CNY: 206.06 };
+  const baseAddHistory = addHistory, baseService = service;
+  addHistory = (title, amount, type, details = {}) => {
+    if (details.fx) {
+      current.fx ||= {};
+      current.fx[details.code] = Math.round(((current.fx[details.code] || 0) + details.fx) * 100) / 100;
+    }
+    baseAddHistory(title, amount, type, details);
+  };
+  const named = new Intl.DisplayNames(["en"], { type: "currency" });
+  const label = code => `${code} - ${named.of(code)}`;
+  const price = rate => "₦" + rate.toLocaleString("en-NG", { maximumSignificantDigits: 6 });
+
+  // Daily rates for all currencies. The fixed rates above are used when offline.
+  async function loadRates() {
+    try {
+      let saved = JSON.parse(localStorage.getItem("mubkypay_rates") || "null");
+      if (!saved || Date.now() - saved.time > 86400000) {
+        const data = await (await fetch("https://open.er-api.com/v6/latest/USD")).json();
+        if (data.result !== "success") return;
+        saved = { time: Date.now(), rates: data.rates };
+        localStorage.setItem("mubkypay_rates", JSON.stringify(saved));
+      }
+      for (const [code, value] of Object.entries(saved.rates))
+        if (code !== "NGN" && /^[A-Z]{3}$/.test(code) && value > 0) RATES[code] = saved.rates.NGN / value;
+    } catch (e) { console.log("Using fixed sample rates", e); }
+  }
+  async function show() {
+    openPage("Currencies", '<p class="muted">Loading currencies…</p>');
+    await loadRates();
+    if ($("pageTitle").textContent !== "Currencies" || $("page").hidden) return;
+    const held = Object.entries(current.fx || {}).filter(([, amount]) => amount > 0);
+    openPage("Currencies", `<h3>My currencies</h3>` + (held.map(([code, amount]) =>
+      `<div class="receipt-line"><span>${escapeHTML(label(code))}</span><strong>${amount.toFixed(2)}</strong></div>`).join("") || '<p class="muted">None yet.</p>') +
+      `<form id="fxForm">
+        <label>Currency (${Object.keys(RATES).length} available)</label>
+        <select name="code">${Object.keys(RATES).sort().map(c => `<option value="${c}">${escapeHTML(label(c))}</option>`).join("")}</select>
+        <p id="fxRate" class="message"></p>
+        <label>Buy: naira to spend. Sell: currency to sell.</label><input name="value" type="number" min="0.01" step="0.01" required>
+        <button class="primary full" value="buy">Buy</button><button class="primary full" value="sell">Sell</button>
+      </form><p class="form-note">Practice only. No real currency is bought. <a href="https://www.exchangerate-api.com" target="_blank" rel="noopener">Rates By Exchange Rate API</a></p>`);
+    const select = $("fxForm").elements.code;
+    const showRate = () => $("fxRate").textContent = `1 ${select.value} = ${price(RATES[select.value])}`;
+    select.value = "USD";
+    select.onchange = showRate;
+    showRate();
+    $("fxForm").onsubmit = event => {
+      event.preventDefault();
+      const data = new FormData(event.target), code = data.get("code"), value = Number(data.get("value"));
+      if (event.submitter.value === "buy") {
+        const units = Math.floor(value / RATES[code] * 100) / 100;
+        if (!units) return alert("Amount is too small.");
+        startTransaction(`Bought ${units} ${code} (demo)`, value, "debit", { code, fx: units });
+      } else {
+        if (value > (current.fx?.[code] || 0)) return alert("You do not have that much " + code + ".");
+        startTransaction(`Sold ${value} ${code} (demo)`, Math.floor(value * RATES[code] * 100) / 100, "credit", { code, fx: -value });
+      }
+    };
+  }
+  service = action => action === "fx" ? show() : baseService(action);
+  const button = document.createElement("button");
+  button.dataset.action = "fx";
+  button.innerHTML = '<span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18"/></svg></span>Currencies';
+  document.querySelector(".service-grid").append(button);
+})();
+
+// Beneficiaries: save, pick and remove recipients on To MPay and To Bank.
+(() => {
+  const baseService = service;
+  service = action => {
+    baseService(action);
+    if (action !== "transfer" && action !== "bank") return;
+    const form = $("pageContent").querySelector("[data-service-form]");
+    const number = form.querySelector('input[name="recipient"]'), bank = form.querySelector('select[name="network"]');
+    const box = document.createElement("div");
+    form.prepend(box);
+    const button = (text, run) => Object.assign(document.createElement("button"), { type: "button", textContent: text, onclick: run });
+    function draw() {
+      const list = (current.beneficiaries || []).filter(b => b.type === action);
+      const save = button("＋ Save this number as beneficiary", () => {
+        const account = cleanPhone(number.value);
+        const found = Object.values(accounts).find(a => a.accountNumber === account && a !== current);
+        if (action === "transfer" ? !found : !/^\d{10}$/.test(account)) return alert("Enter a valid account number first.");
+        const item = { type: action, account, bank: bank ? bank.value : "",
+          name: found ? found.name : bank.value.replace(" - Demo", "") };
+        current.beneficiaries = [item, ...(current.beneficiaries || []).filter(b => !(b.type === action && b.account === account && b.bank === item.bank))].slice(0, 20);
+        saveAccounts();
+        draw();
+      });
+      save.className = "text-btn";
+      box.replaceChildren(...list.map(item => {
+        const row = document.createElement("div");
+        row.className = "choice-row";
+        row.append(button(`${item.name} · ${item.account}`, () => {
+          if (bank) { bank.value = item.bank; bank.dispatchEvent(new Event("change")); }
+          number.value = item.account;
+          number.dispatchEvent(new Event("input", { bubbles: true }));
+        }), button("Remove", () => {
+          current.beneficiaries = current.beneficiaries.filter(b => b !== item);
+          saveAccounts();
+          draw();
+        }));
+        return row;
+      }), save);
+    }
+    draw();
+  };
+})();
+
+// MubkyPay's own transfer success screen.
+(() => {
+  const baseReceipt = showReceipt;
+  showReceipt = tx => {
+    baseReceipt(tx);
+    if (tx.title !== "Demo transfer" && tx.title !== "Demo bank transfer") return;
+    const content = $("pageContent"), head = content.querySelector(".receipt");
+    head.classList.add("slip-top");
+    head.querySelector("h3").textContent = "Transfer successful";
+    const demo = document.createElement("div");
+    demo.className = "slip-demo";
+    demo.textContent = "DEMO ONLY · NOT A REAL TRANSACTION";
+    content.querySelectorAll('.receipt > p, .receipt + .slip-demo').forEach(x => x.remove());
+    [...head.children].filter(x => x.textContent === "DEMO ONLY · NO MONEY SENT").forEach(x => x.remove());
+    head.after(demo);
+    const done = content.querySelector("[data-home]");
+    done.textContent = "Done";
+  };
+})();
+
+// Help page with common questions.
+(() => {
+  const baseService = service;
+  service = action => action === "help" ? openPage("Help", '<h3>Common questions</h3>' + "<details><summary>Is this real money?</summary><p>No. MubkyPay is a demo. No money is received, held or sent, and receipts are not proof of payment.</p></details><details><summary>How do I send money?</summary><p>Tap To MPay, enter the other user's 58 account number, check the name, enter the amount and your PIN.</p></details><details><summary>How do I change my password or PIN?</summary><p>Open Me, then choose Change password or Change demo PIN.</p></details><details><summary>Why can't I send to another phone?</summary><p>This version keeps accounts in one browser. Use the online version for different phones.</p></details><details><summary>I forgot my password</summary><p>The person managing this demo can reset it from the admin page in the same browser.</p></details>") : baseService(action);
+  const button = document.createElement("button");
+  button.dataset.action = "help";
+  button.innerHTML = '<span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"/></svg></span>Help';
+  document.querySelector(".service-grid").append(button);
+})();
+
+// Account tiers, transfer limits and QR code (demo values)
+(() => {
+  const TIERS = { 1: { single: 50000, daily: 100000 }, 2: { single: 200000, daily: 500000 }, 3: { single: 1000000, daily: 5000000 } };
+  document.head.append(Object.assign(document.createElement("style"), { textContent:
+    ".tier-box{text-align:center;margin-bottom:16px}.qr{width:200px;max-width:100%;border-radius:10px}.scan-qr{display:block;cursor:pointer}" }));
+
+  // QR encoder: version 2, level M, up to 26 characters
+  function qrSvg(text) {
+    const exp = [], log = [];
+    for (let i = 0, x = 1; i < 255; i++) { exp[i] = x; log[x] = i; x <<= 1; if (x > 255) x ^= 285; }
+    const mul = (a, b) => a && b ? exp[(log[a] + log[b]) % 255] : 0;
+    const bytes = new TextEncoder().encode(text).slice(0, 26);
+    let bits = "0100" + bytes.length.toString(2).padStart(8, "0") + [...bytes].map(b => b.toString(2).padStart(8, "0")).join("") + "0000";
+    bits = bits.padEnd(Math.ceil(bits.length / 8) * 8, "0");
+    const data = bits.match(/.{8}/g).map(b => parseInt(b, 2)).slice(0, 28);
+    for (let p = 236; data.length < 28; p ^= 236 ^ 17) data.push(p);
+    let generator = [1];
+    for (let i = 0; i < 16; i++) {
+      const next = [...generator, 0];
+      generator.forEach((g, j) => next[j + 1] ^= mul(g, exp[i]));
+      generator = next;
+    }
+    const rest = [...data, ...Array(16).fill(0)];
+    for (let i = 0; i < 28; i++) { const f = rest[i]; generator.forEach((g, j) => rest[i + j] ^= mul(g, f)); }
+    const stream = [...data, ...rest.slice(28)].map(b => b.toString(2).padStart(8, "0")).join("");
+    const size = 25, grid = Array.from({ length: size }, () => Array(size).fill(null));
+    const set = (r, c, v) => { if (r >= 0 && c >= 0 && r < size && c < size) grid[r][c] = v ? 1 : 0; };
+    for (const [top, left] of [[0, 0], [0, 18], [18, 0]])
+      for (let r = -1; r <= 7; r++) for (let c = -1; c <= 7; c++) {
+        const d = Math.max(Math.abs(r - 3), Math.abs(c - 3));
+        set(top + r, left + c, d !== 2 && d !== 4);
+      }
+    for (let i = 8; i < 17; i++) { set(6, i, i % 2 === 0); set(i, 6, i % 2 === 0); }
+    for (let r = -2; r <= 2; r++) for (let c = -2; c <= 2; c++) set(18 + r, 18 + c, Math.max(Math.abs(r), Math.abs(c)) !== 1);
+    for (let i = 0; i < 15; i++) {
+      const bit = (0b101010000010010 >> i) & 1;
+      if (i < 6) set(i, 8, bit); else if (i < 8) set(i + 1, 8, bit); else if (i === 8) set(8, 7, bit); else set(8, 14 - i, bit);
+      if (i < 8) set(8, size - 1 - i, bit); else set(size - 15 + i, 8, bit);
+    }
+    set(17, 8, 1);
+    let k = 0, up = true;
+    for (let right = size - 1; right > 0; right -= 2) {
+      if (right === 6) right = 5;
+      for (let i = 0; i < size; i++) for (const c of [right, right - 1]) {
+        const r = up ? size - 1 - i : i;
+        if (grid[r][c] === null) grid[r][c] = Number(stream[k++] || 0) ^ ((r + c) % 2 === 0 ? 1 : 0);
+      }
+      up = !up;
+    }
+    const path = grid.flatMap((row, r) => row.map((v, c) => v ? `M${c + 4} ${r + 4}h1v1h-1z` : "")).join("");
+    return `<svg viewBox="0 0 33 33" class="qr" role="img" aria-label="QR code of account number"><rect width="33" height="33" fill="#fff"/><path fill="#000" d="${path}"/></svg>`;
+  }
+
+  const tier = () => TIERS[current.tier] ? current.tier : 1;
+  const today = () => new Date().toDateString();
+  const used = () => current.daily && current.daily.day === today() ? current.daily.total : 0;
+  const isTransfer = (title, type) => type === "debit" && /transfer/i.test(title);
+
+  const start = startTransaction;
+  startTransaction = (title, amount, type, details) => {
+    if (isTransfer(title, type)) {
+      const limit = TIERS[tier()];
+      if (Number(amount) > limit.single) return alert(`Tier ${tier()} limit is ${money(limit.single)} per transfer.`);
+      if (used() + Number(amount) > limit.daily) return alert(`Daily limit: you have ${money(limit.daily - used())} left today.`);
+    }
+    return start(title, amount, type, details);
+  };
+  const receipt = showReceipt;
+  showReceipt = tx => {
+    if (isTransfer(tx.title, tx.type)) { current.daily = { day: today(), total: used() + Number(tx.amount) }; saveAccounts(); }
+    receipt(tx);
+  };
+
+  const profile = showProfile;
+  showProfile = () => {
+    profile();
+    const limit = TIERS[tier()], box = document.createElement("div");
+    box.className = "tier-box";
+    box.innerHTML = `<h3>Tier ${tier()} account</h3>
+      <div class="receipt-line"><span>Per transfer</span><strong>${money(limit.single)}</strong></div>
+      <div class="receipt-line"><span>Daily limit</span><strong>${money(limit.daily)}</strong></div>
+      <div class="receipt-line"><span>Left today</span><strong>${money(Math.max(0, limit.daily - used()))}</strong></div>
+      <p class="muted">Ask the demo admin to upgrade your tier.</p>
+      <h3>My QR code</h3>${qrSvg(current.accountNumber)}<p>${current.accountNumber}</p>`;
+    $("pageContent").prepend(box);
+  };
+
+  // Scan a QR photo to fill the recipient (only in browsers with BarcodeDetector)
+  if ("BarcodeDetector" in window) new MutationObserver(() => {
+    const input = $("pageContent").querySelector('input[name="recipient"]');
+    if (!input || $("pageContent").querySelector(".scan-qr")) return;
+    const label = document.createElement("label");
+    label.className = "scan-qr text-btn";
+    label.innerHTML = 'Scan QR code<input type="file" accept="image/*" capture="environment" hidden>';
+    input.before(label);
+    label.querySelector("input").onchange = async event => {
+      try {
+        const [code] = await new BarcodeDetector({ formats: ["qr_code"] }).detect(await createImageBitmap(event.target.files[0]));
+        if (!/^\d{10}$/.test(code.rawValue)) throw new Error();
+        input.value = code.rawValue;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      } catch { alert("No account QR code was found in that picture."); }
+    };
+  }).observe($("pageContent"), { childList: true, subtree: true });
+})();
+
+// Success screen layout (MubkyPay demo)
+(() => {
+  document.head.append(Object.assign(document.createElement("style"), { textContent: `
+    .done-slip{position:relative;text-align:center}
+    .done-slip .tick-ring{width:96px;height:96px;margin:8px auto 14px;border-radius:50%;display:grid;place-items:center;background:var(--green);color:var(--gold);font-size:54px;font-weight:900;box-shadow:0 0 0 14px var(--green-light)}
+    .done-slip .big{font-size:34px;font-weight:900;margin:10px 0 14px}
+    .done-slip .sent{background:var(--green-light);border-radius:16px;padding:14px;text-align:left;margin-bottom:8px}
+    .done-slip .sent strong{display:block;font-size:17px}
+    .done-slip .pill{background:var(--green-light);border-radius:20px;padding:4px 12px}
+    .done-slip .stamp{display:inline-block;transform:rotate(-6deg);border:3px solid #c62828;color:#c62828;font-weight:900;padding:8px 14px;margin:18px 0;border-radius:6px}` }));
+  const base = showReceipt;
+  showReceipt = tx => {
+    base(tx);
+    if (tx.type !== "debit" || !/transfer/i.test(tx.title)) return;
+    const details = tx.details || {};
+    const person = Object.values(accounts).find(a => a.accountNumber === details.recipient);
+    const bank = /bank/i.test(tx.title);
+    const row = (name, value) => `<div class="receipt-line"><span>${name}</span><strong>${escapeHTML(String(value))}</strong></div>`;
+    $("pageContent").innerHTML = `<div class="done-slip">
+      <p><b>MubkyPay</b> · Demo</p>
+      <div class="tick-ring">✓</div>
+      <h2>Transfer Successful!</h2>
+      <p class="muted">Your demo transfer has been completed.</p>
+      <p class="big">${money(tx.amount)}</p>
+      <div class="sent">Sent to<strong>${escapeHTML(String(details.name || (person && person.name) || "Recipient"))}</strong>
+        ${escapeHTML(String((bank && details.network) || "MubkyPay"))} account: ${escapeHTML(String(details.recipient || "-"))}</div>
+      ${row("Transaction type", bank ? "Bank Transfer" : "MubkyPay Transfer")}
+      ${row("Transaction ref", tx.id)}
+      ${row("Transaction time", tx.date)}
+      <div class="receipt-line"><span>Status</span><strong class="pill">Successful (demo)</strong></div>
+      <div class="stamp">SAMPLE –<br>NOT A REAL TRANSACTION</div>
+      <button type="button" class="primary full">Done</button></div>`;
+    $("pageContent").querySelector(".done-slip button").onclick = () => $("backHome").click();
+  };
+})();
+
+// Opening screen, sound on/off and share receipt
+(() => {
+  document.head.append(Object.assign(document.createElement("style"), { textContent: `
+    #splash{position:fixed;inset:0;z-index:50;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:linear-gradient(135deg,#132773,#2f57d6);color:#fff;font-size:30px;font-weight:900;transition:opacity .5s}
+    #splash img{width:130px;height:130px;border-radius:30px;animation:roll 1.2s ease-out both,dance .6s 1.2s ease-in-out 3}
+    @keyframes roll{from{transform:translateX(-70vw) rotate(-720deg)}to{transform:none}}
+    @keyframes dance{25%{transform:translateY(-22px) rotate(-14deg)}75%{transform:translateY(-22px) rotate(14deg)}}
+    @media(prefers-reduced-motion:reduce){#splash img{animation:none}}` }));
+  const splash = document.createElement("div");
+  splash.id = "splash";
+  splash.innerHTML = '<img src="icon-512.png" alt="">MUBKYPAY<small>Demo wallet · tap to skip</small>';
+  document.body.append(splash);
+  const close = () => { splash.style.opacity = 0; splash.style.pointerEvents = "none"; setTimeout(() => splash.remove(), 500); };
+  splash.onclick = close;
+  setTimeout(close, 3300);
+
+  const KEY = "mubkypay_sound";
+  let sound = true;
+  try { sound = localStorage.getItem(KEY) !== "off"; } catch {}
+  let audio;
+  const beep = notes => {
+    if (!sound || !window.AudioContext) return;
+    audio ||= new AudioContext();
+    audio.resume();
+    notes.forEach((frequency, i) => {
+      const tone = audio.createOscillator(), gain = audio.createGain(), at = audio.currentTime + i * 0.12;
+      tone.frequency.value = frequency;
+      gain.gain.setValueAtTime(0.15, at);
+      gain.gain.exponentialRampToValueAtTime(0.001, at + 0.2);
+      tone.connect(gain).connect(audio.destination);
+      tone.start(at);
+      tone.stop(at + 0.22);
+    });
+  };
+  const toggle = Object.assign(document.createElement("button"), { type: "button", className: "icon-btn" });
+  const draw = () => { toggle.textContent = sound ? "🔊" : "🔇"; toggle.setAttribute("aria-label", sound ? "Turn sound off" : "Turn sound on"); };
+  toggle.onclick = () => {
+    sound = !sound;
+    try { localStorage.setItem(KEY, sound ? "on" : "off"); } catch {}
+    draw();
+    beep([880]);
+  };
+  draw();
+  document.querySelector(".top-actions").append(toggle);
+  document.addEventListener("click", event => { if (event.target.closest(".pinpad button")) beep([600]); });
+
+  // The shared picture always carries the sample stamp
+  async function share(tx) {
+    const canvas = Object.assign(document.createElement("canvas"), { width: 720, height: 900 });
+    const c = canvas.getContext("2d");
+    const write = (text, y, size, color = "#141b3c") => {
+      c.fillStyle = color;
+      c.font = `bold ${size}px Arial`;
+      c.textAlign = "center";
+      c.fillText(text, 360, y, 660);
+    };
+    c.fillStyle = "#fff";
+    c.fillRect(0, 0, 720, 900);
+    write("MubkyPay · DEMO", 90, 40, "#1f3fae");
+    write("Transfer Successful!", 200, 48);
+    write(money(tx.amount), 310, 76);
+    write(`Account: ${(tx.details || {}).recipient || "-"}`, 400, 32);
+    write(`Ref: ${tx.id}`, 460, 30);
+    write(String(tx.date), 515, 30);
+    c.translate(360, 680);
+    c.rotate(-0.15);
+    c.strokeStyle = "#c62828";
+    c.lineWidth = 8;
+    c.strokeRect(-310, -80, 620, 160);
+    c.fillStyle = "#c62828";
+    c.font = "bold 46px Arial";
+    c.fillText("SAMPLE –", 0, -15);
+    c.fillText("NOT A REAL TRANSACTION", 0, 48, 580);
+    const blob = await new Promise(done => canvas.toBlob(done, "image/png"));
+    const file = new File([blob], "mubkypay-demo-receipt.png", { type: "image/png" });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) return await navigator.share({ files: [file] });
+    } catch (error) { if (error.name === "AbortError") return; }
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: file.name });
+    link.click();
+  }
+  const base = showReceipt;
+  showReceipt = tx => {
+    base(tx);
+    const done = $("pageContent").querySelector(".done-slip button");
+    if (!done) return;
+    beep([660, 880, 1320]);
+    const button = Object.assign(document.createElement("button"), { type: "button", className: "text-btn share-receipt", textContent: "Share receipt" });
+    button.onclick = () => share(tx);
+    done.before(button);
+  };
+})();
+
+// Announcement button and banner
+(() => {
+  const NEWS = "mubkypay_demo_news";
+  const read = () => { try { return JSON.parse(localStorage.getItem(NEWS)); } catch { return null; } };
+  const button = Object.assign(document.createElement("button"), { type: "button", className: "icon-btn" });
+  button.setAttribute("aria-label", "Announcements");
+  const banner = Object.assign(document.createElement("div"), { className: "promo", hidden: true });
+  banner.style.whiteSpace = "pre-wrap";
+  document.querySelector(".top-actions").append(button);
+  document.querySelector(".topbar").after(banner);
+  let seen = "";
+  try { seen = localStorage.getItem(NEWS + "_seen") || ""; } catch {}
+  const draw = () => {
+    const news = read();
+    button.textContent = news && news.date + news.text !== seen ? "📢•" : "📢";
+    if (!news) banner.hidden = true;
+    else if (!banner.hidden) banner.textContent = `${news.text}\n${news.date}`;
+  };
+  button.onclick = () => {
+    const news = read();
+    banner.hidden = !banner.hidden;
+    banner.textContent = news ? `${news.text}\n${news.date}` : "No announcements yet.";
+    if (news) {
+      seen = news.date + news.text;
+      try { localStorage.setItem(NEWS + "_seen", seen); } catch {}
+      button.textContent = "📢";
+    }
+  };
+  window.addEventListener("storage", draw);
+  draw();
+})();
+
+// Keep the top buttons on screen
+document.head.append(Object.assign(document.createElement("style"), { textContent:
+  ".top-actions{gap:6px}.top-actions .icon-btn{width:34px;height:34px;font-size:16px}.topbar .brand{font-size:20px}" }));

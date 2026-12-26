@@ -1,5 +1,5 @@
-const CACHE_NAME = "mubkypay-demo-v21";
-const FILES_TO_CACHE = ["./","./index.html","./styles.css","./app.js","./extras.js","./admin.html","./admin.js","./manifest.json","./icon.svg","./icon-192.png","./icon-512.png"];
+const CACHE_NAME = "mubkypay-demo-v33";
+const FILES_TO_CACHE = ["./","./index.html","./styles.css","./app.js","./extras.js","./pinpad.js","./admin.html","./admin.js","./manifest.json","./icon.svg","./icon-192.png","./icon-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE_NAME).then(cache => cache.addAll(FILES_TO_CACHE)));
@@ -14,7 +14,7 @@ self.addEventListener("activate", event => {
 });
 
 self.addEventListener("fetch", event => {
-  if (event.request.method !== "GET") return;
+  if (event.request.method !== "GET" || !event.request.url.startsWith(self.location.origin)) return;
   event.respondWith(
     caches.match(event.request).then(cached => {
       if (cached) return cached;

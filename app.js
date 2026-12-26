@@ -381,6 +381,9 @@ $("registerForm").addEventListener("submit", event => {
   if (!/^[0-9+]{7,16}$/.test(phone)) {
     return showMessage("authMessage", "Enter a valid demo phone number.");
   }
+  if (password.length < 8) {
+    return showMessage("authMessage", "Password needs at least 8 characters.");
+  }
   if (accounts[phone]) {
     return showMessage("authMessage", "That phone number already has a demo account.");
   }

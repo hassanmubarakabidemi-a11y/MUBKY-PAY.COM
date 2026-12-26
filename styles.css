@@ -239,3 +239,14 @@ body.dark .text-btn, body.dark .brand { color: #8fa6ff; }
 .person { display: grid; gap: 8px; justify-items: center; width: 110px; font-size: 12px; }
 .person .photo-circle { width: 72px; height: 72px; font-size: 28px; border: 3px solid var(--gold); }
 .people > span { color: var(--gold); font-size: 28px; }
+.pinpad { position: fixed; bottom: 0; left: 50%; transform: translateX(-50%); width: min(100%, 480px); z-index: 20; display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 12px; background: var(--surface); box-shadow: 0 -8px 24px #141b3c30; border-radius: 20px 20px 0 0; }
+.pinpad button { padding: 13px 0; font-size: 20px; font-weight: 800; border-radius: 12px; background: var(--green-light); color: var(--ink); }
+body.pinpad-open { padding-bottom: 280px; }
+body.pinpad-open .modal-layer { place-items: start center; }
+.receipt.slip-top, .slip-top { background: linear-gradient(135deg, #132773, #2f57d6); color: #fff; border-radius: 18px; padding: 22px 14px 8px; text-align: center; }
+.slip-top .receipt-mark.tick, .slip-tick { width: 76px; height: 76px; margin: 0 auto 12px; border-radius: 24px; display: grid; place-items: center; background: #f5b82e; color: #132773; font-size: 46px; font-weight: 900; }
+.slip-top .person { color: #fff; }
+.slip-demo { border: 2px dashed #bd4c43; color: #bd4c43; font-weight: 900; font-size: 13px; text-align: center; padding: 10px; margin: 12px 0; border-radius: 10px; }
+details { border-bottom: 1px solid var(--line); padding: 12px 0; font-size: 13px; }
+summary { font-weight: 700; cursor: pointer; }
+details p { margin: 8px 0 0; color: var(--muted); }
