@@ -46,10 +46,12 @@ function render() {
       (x, v) => x.username = v.toLowerCase()));
     button("Reset password", () => ask("Temporary demo password (8+ characters)", v => v.length >= 8, (x, v) => x.password = v));
     button("Reset PIN", () => ask("New 4-digit demo PIN", v => /^\d{4}$/.test(v), (x, v) => x.pin = v));
-    button(`Tier ${u.tier || 1} (change)`, () => ask("Tier: 1, 2 or 3", v => /^[123]$/.test(v), (x, v) => x.tier = Number(v)));
     if (u.photo) button("Remove picture", () => change(u.phone, (a, x) => delete x.photo));
     if (u.fingerprint) button("Turn off fingerprint", () => change(u.phone, (a, x) => delete x.fingerprint));
     else box.append(el("div", "Fingerprint: off. The user turns it on under Me, on their own device.", "muted"));
+    button(`Tier ${u.tier || 1} (change)`, () => change(u.phone, (a, x) => x.tier = ((x.tier || 1) % 3) + 1));
+    (u.messages || []).forEach(m => box.append(el("div", (m.from === "admin" ? "You: " : u.name + ": ") + m.text, "muted")));
+    button("Reply", () => { const text = prompt("Reply to " + u.name); if (text && text.trim()) change(u.phone, (a, x) => x.messages = [...(x.messages || []), { from: "admin", text: text.trim().slice(0, 500) }]); });
     button("Delete", () => confirm(`Delete ${u.name}'s demo account?`) && change(u.phone, a => delete a[u.phone]));
     return box;
   }));
@@ -71,27 +73,8 @@ $("gate").onsubmit = async event => {
 };
 $("search").oninput = render;
 window.addEventListener("storage", () => !$("dashboard").hidden && render());
-
-// Announcement posted by the admin
-(() => {
-  const NEWS = "mubkypay_demo_news";
-  const panel = el("section", "", "panel");
-  const input = el("textarea", "");
-  input.maxLength = 300;
-  input.rows = 3;
-  input.placeholder = "Write an announcement";
-  input.style.cssText = "width:100%;padding:10px;font:inherit;border-radius:10px";
-  const status = el("p", "", "message");
-  const post = el("button", "Post announcement", "primary full");
-  const remove = el("button", "Remove announcement", "text-btn");
-  post.onclick = () => {
-    const text = input.value.trim();
-    if (!text) return status.textContent = "Type a message first.";
-    localStorage.setItem(NEWS, JSON.stringify({ text, date: new Date().toLocaleString() }));
-    status.textContent = "Posted.";
-  };
-  remove.onclick = () => { localStorage.removeItem(NEWS); input.value = ""; status.textContent = "Removed."; };
-  try { input.value = JSON.parse(localStorage.getItem(NEWS))?.text || ""; } catch {}
-  panel.append(el("h3", "Announcement"), input, post, remove, status);
-  $("dashboard").prepend(panel);
-})();
+$("announce").onsubmit = event => {
+  event.preventDefault();
+  localStorage.setItem("mubkypay_announcement", event.target.text.value.trim());
+  alert("Announcement saved.");
+};
