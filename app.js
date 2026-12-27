@@ -133,3 +133,11 @@ document.getElementById("logoutButton").addEventListener("click", () => {
   document.getElementById("auth").hidden = false;
   showMessage("You have signed out.");
 });
+if ("serviceWorker" in navigator) {
+  window.addEventListener("load", () => {
+    navigator.serviceWorker.register("./sw.js")
+      .catch(error => {
+        console.error("Service worker registration failed:", error);
+      });
+  });
+}
