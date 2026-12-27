@@ -1,1 +1,80 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#101b35">
+  <title>MubkyPay — Demo Wallet</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <h2>🟦 MubkyPay</h2>
+    <span>DEMO WALLET</span>
+  </header>
+
+  <main class="container">
+    <section id="auth">
+      <h1>Welcome to MubkyPay</h1>
+      <p>A simple simulated wallet experience.</p>
+
+      <div class="panel">
+        <h2>Create account</h2>
+        <form id="registerForm">
+          <input id="name" placeholder="Full name" required>
+          <input id="username" placeholder="Username" required>
+          <input id="email" type="email" placeholder="Email address" required>
+          <input id="password" type="password" placeholder="Password" minlength="8" required>
+          <button type="submit">Create demo account</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Sign in</h2>
+        <form id="loginForm">
+          <input id="loginEmail" type="email" placeholder="Email address" required>
+          <input id="loginPassword" type="password" placeholder="Password" required>
+          <button type="submit">Sign in</button>
+        </form>
+      </div>
+      <p id="authMessage" role="status"></p>
+    </section>
+
+    <section id="wallet" hidden>
+      <div class="welcome">
+        <p>Welcome back, <strong id="displayName"></strong></p>
+        <button id="logoutButton" class="secondary">Sign out</button>
+      </div>
+
+      <div class="balance">
+        <p>SIMULATED DEMO BALANCE</p>
+        <h1 id="balance">₦0.00</h1>
+        <small>No real money or payments are involved.</small>
+      </div>
+
+      <div class="panel">
+        <h2>Add demo credit</h2>
+        <form id="creditForm">
+          <input id="creditAmount" type="number" min="1" max="100000" step="1" placeholder="Demo amount" required>
+          <button type="submit">Add demo credit</button>
+        </form>
+      </div>
+
+      <div class="panel">
+        <h2>Demo activity</h2>
+        <ul id="transactions">
+          <li>No demo activity yet.</li>
+        </ul>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    MubkyPay V2 · Educational simulation only
+  </footer>
+
+  <script src="app.js"></script>
+</body>
+</html>
+
