@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MubkyPay Admin (Demo)</title>
+  <link rel="icon" href="icon.svg">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<main class="app">
+  <header class="topbar">
+    <div class="brand"><img src="icon.svg" alt="">MUBKY<span>PAY</span></div>
+    <span class="demo-tag">DEMO ADMIN</span>
+  </header>
+  <form id="gate" class="panel">
+    <p class="form-note">Use the admin name and password you saved as Supabase secrets.</p>
+    <label>Admin name</label>
+    <input id="adminName" autocomplete="username" required>
+    <label>Admin password</label>
+    <input id="adminPassword" type="password" required>
+    <button class="primary full">Open dashboard</button>
+    <p id="message" class="message"></p>
+  </form>
+  <div id="dashboard" hidden>
+    <form id="announce" class="panel"><h3>Announcement</h3>
+      <input name="text" maxlength="300" placeholder="Leave empty to remove"><button class="primary full">Publish</button></form>
+    <section class="panel" id="totals"></section>
+    <section class="panel"><h3>Users</h3><input id="search" placeholder="Search name or phone"><div id="users"></div></section>
+    <section class="panel"><h3>Latest transactions</h3><div id="transactions"></div></section>
+  </div>
+  <p class="disclaimer">DEMO ONLY · No real money.</p>
+</main>
+<script src="superbase-config.js"></script>
+<script src="superbaseclient.js"></script>
+<script src="admin.js"></script>
+</body>
+</html>

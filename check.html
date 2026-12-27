@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>MubkyPay connection test</title></head>
+<body style="font:16px/1.5 Arial,sans-serif;max-width:520px;margin:auto;padding:16px">
+<h2>Connection test</h2><p id="url"></p><p id="result" style="font-weight:bold">Testing…</p>
+<script src="superbase-config.js"></script>
+<script>
+(async () => {
+  const base = String(window.MUBKY_SUPABASE_URL || "").replace(/\/+$/, "");
+  const url = base + "/functions/v1/mubky";
+  const show = text => document.getElementById("result").textContent = text;
+  document.getElementById("url").textContent = url;
+  try {
+    const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ action: "ping" }) });
+    const text = await res.text();
+    if (text.includes("Bad request")) return show("✅ The function is running. Now try to register in the app.");
+    if (res.status === 401) return show("❌ Turn OFF 'Verify JWT with legacy secret' in the mubky function settings. " + text);
+    show(`❌ Server answered ${res.status}: ${text.slice(0, 300)}`);
+  } catch {
+    try {
+      await fetch(base, { mode: "no-cors" });
+      show("❌ The project answers, but the 'mubky' function does not. Deploy it with that exact name, then check 'Verify JWT' is OFF.");
+    } catch {
+      show("❌ The project address cannot be reached. Check the URL in superbase-config.js, that the project is not paused, and your internet.");
+    }
+  }
+})();
+</script></body></html>
