@@ -1,34 +1,26 @@
 // Offline versions of: requests, split bill, schedules, savings goal, QR, referral,
 // language, statement, help chat, PIN alerts and auto logout.
 (() => {
-  const REQUESTS = "mubkypay_requests";
   const load = () => { try { return JSON.parse(localStorage.getItem(REQUESTS) || "[]"); } catch { return []; } };
-  const store = list => localStorage.setItem(REQUESTS, JSON.stringify(list));
   const byNumber = n => Object.values(accounts).find(a => a.accountNumber === n);
   const el = (tag, text = "", className = "") => Object.assign(document.createElement(tag), { textContent: text, className });
   const button = (text, run, className = "primary full") => Object.assign(el("button", text, className), { type: "button", onclick: run });
   const values = form => Object.fromEntries(new FormData(form));
 
   // ---- Request money and split bill ----
-  function ask(numbers, amount) {
-    const list = load();
-    for (const number of numbers) {
-      const friend = byNumber(number);
-      if (!friend || friend.phone === current.phone) return alert("No other MPay account with number " + number + " in this browser."), false;
-      list.push({ id: "R" + Date.now() + Math.random().toString(36).slice(2, 6), from: current.phone, to: friend.phone, amount, status: "pending" });
-    }
-    store(list);
-    return true;
+  async function ask(numbers, amount) {
+    try { await send("request", { numbers, amount }); return true; }
+    catch (error) { failed(error); return false; }
   }
   function showRequests() {
     openPage("Request money", `
       <form id="askForm"><label>Their account number</label><input name="account" inputmode="numeric" maxlength="10" required>
         <label>Amount (₦)</label><input name="value" type="number" min="1" step="0.01" required><button class="primary full">Send request</button></form>
       <h3>Requests</h3><div id="requestList"></div>`);
-    $("askForm").onsubmit = event => {
+    $("askForm").onsubmit = async event => {
       event.preventDefault();
       const d = values(event.target);
-      if (ask([d.account.trim()], Number(d.value))) showRequests();
+      if (await ask([d.account.trim()], Number(d.value))) showRequests();
     };
     const mine = load().filter(r => r.from === current.phone || r.to === current.phone).reverse();
     $("requestList").replaceChildren(...mine.map(r => {
@@ -39,7 +31,7 @@
         row.append(button("Approve", () => {
           if (!other) return alert("That account no longer exists.");
           startTransaction("Demo transfer", r.amount, "debit", { recipient: other.accountNumber, recipientPhone: other.phone, requestId: r.id });
-        }), button("Decline", () => { store(load().map(x => x.id === r.id ? { ...x, status: "declined" } : x)); showRequests(); }));
+        }), button("Decline", () => send("decline", { id: r.id }).then(showRequests).catch(failed)));
       }
       return row;
     }));
@@ -48,44 +40,14 @@
     openPage("Split bill", `<form id="splitForm"><label>Total amount (₦)</label><input name="total" type="number" min="1" step="0.01" required>
       <label>Friends' account numbers (up to 5, separated by commas)</label><input name="friends" required>
       <button class="primary full">Send requests</button><p class="muted">The total is shared equally between you and your friends.</p></form>`);
-    $("splitForm").onsubmit = event => {
+    $("splitForm").onsubmit = async event => {
       event.preventDefault();
       const d = values(event.target), friends = [...new Set(d.friends.split(",").map(x => x.trim()).filter(Boolean))];
       if (!friends.length || friends.length > 5) return alert("Enter 1 to 5 friends.");
       const share = Math.floor(Number(d.total) * 100 / (friends.length + 1)) / 100;
       if (share < 1) return alert("Each share must be at least ₦1.");
-      if (ask(friends, share)) { alert(`Requests sent: ${money(share)} each.`); showRequests(); }
+      if (await ask(friends, share)) { alert(`Requests sent: ${money(share)} each.`); showRequests(); }
     };
-  }
-  const baseAddHistory = addHistory;
-  addHistory = (title, amount, type, details = {}) => {
-    baseAddHistory(title, amount, type, details);
-    if (details.requestId) store(load().map(r => r.id === details.requestId ? { ...r, status: "paid" } : r));
-  };
-
-  // ---- Scheduled payments (run while the app is open, or the next time it opens) ----
-  const DAY = 86400000;
-  function runSchedules() {
-    let changed = false;
-    const now = Date.now();
-    for (const user of Object.values(accounts)) {
-      for (const s of user.schedules || []) {
-        if (s.next > now) continue;
-        while (s.next <= now) s.next += (s.every === "week" ? 7 : 30) * DAY;
-        changed = true;
-        const friend = byNumber(s.to), [each, daily] = { 1: [10000, 30000], 2: [50000, 100000], 3: [200000, 500000] }[user.tier || 1];
-        const spent = user.history.filter(t => t.type === "debit" && !t.details?.savings && !t.details?.loan && !t.details?.fx &&
-          new Date(Number(t.id.slice(2))).toDateString() === new Date().toDateString()).reduce((sum, t) => sum + t.amount, 0);
-        if (!friend || user.blocked || s.amount > user.balance || s.amount > each || spent + s.amount > daily) { s.last = "skipped"; continue; }
-        const entry = (title, type, details) => ({ id: "MP" + Date.now(), title, amount: s.amount, type, status: "Demo successful", date: new Date().toLocaleString(), details });
-        user.balance -= s.amount;
-        friend.balance += s.amount;
-        user.history.unshift(entry("Demo transfer", "debit", { recipient: s.to }));
-        friend.history.unshift(entry("Received demo transfer", "credit", { from: user.phone }));
-        s.last = "paid";
-      }
-    }
-    if (changed) { saveAccounts(); if (current && !$("wallet").hidden) renderWallet(); }
   }
   function showSchedules() {
     openPage("Scheduled payments", `<form id="planForm"><label>Account number</label><input name="to" inputmode="numeric" maxlength="10" required>
@@ -95,17 +57,12 @@
       <button class="primary full">Schedule</button></form><div id="planList"></div>`);
     $("planForm").onsubmit = event => {
       event.preventDefault();
-      const d = values(event.target), friend = byNumber(d.to.trim());
-      if (!friend || friend.phone === current.phone) return alert("No other MPay account with that number.");
-      if (d.pin !== current.pin) return alert("Incorrect demo PIN.");
-      current.schedules = [...(current.schedules || []), { to: d.to.trim(), amount: Number(d.value), every: d.every,
-        next: Date.now() + (d.every === "week" ? 7 : 30) * DAY, last: "" }].slice(0, 5);
-      saveAccounts();
-      showSchedules();
+      const d = values(event.target);
+      send("schedule", { to: d.to.trim(), amount: Number(d.value), every: d.every, pin: d.pin }).then(showSchedules).catch(failed);
     };
     $("planList").replaceChildren(...(current.schedules || []).map(s => {
       const row = el("div", `${money(s.amount)} to ${byNumber(s.to)?.name || s.to} every ${s.every === "week" ? "week" : "30 days"}. Next: ${new Date(s.next).toLocaleDateString()}${s.last ? " · last: " + s.last : ""}`, "profile-row");
-      row.append(button("Stop", () => { current.schedules = current.schedules.filter(x => x !== s); saveAccounts(); showSchedules(); }));
+      row.append(button("Stop", () => send("schedule", { remove: s.id }).then(showSchedules).catch(failed)));
       return row;
     }));
   }
@@ -115,15 +72,23 @@
     openPage("My QR code", `<canvas id="qrCanvas"></canvas><p id="qrText"></p>
       <label>Amount to ask for (optional, ₦)</label><input id="qrAmount" type="number" min="1">
       <button id="qrMake" class="primary full">Put amount on my QR</button><button id="qrSave" class="primary full">Save QR picture</button>
-      <p class="form-note">Scanning shows your demo account number. Offline, it cannot move money to another phone.</p>`);
+      <p class="form-note">Another MubkyPay user scans this with their phone camera, logs in, and your account is filled in. Demo money only.</p>`);
     const draw = () => {
       const amount = Number($("qrAmount").value);
-      const text = `MubkyPay DEMO\n${current.name}\nAccount ${current.accountNumber}` + (amount > 0 ? `\nAmount N${amount}` : "");
+      // A link to this app: scanning it opens "To MPay" with this account filled in.
+      const text = `${location.origin}${location.pathname}?to=${current.accountNumber}` + (amount > 0 ? `&amount=${amount}` : "");
       QRCode.toCanvas($("qrCanvas"), text, { width: 240 });
       $("qrText").textContent = text;
     };
     draw();
     $("qrMake").onclick = draw;
+    $("pageContent").insertBefore(button("Share my payment link", async () => {
+      const url = $("qrText").textContent;
+      try {
+        if (navigator.share) await navigator.share({ title: "MubkyPay demo", text: "Send me MubkyPay demo money", url });
+        else { await navigator.clipboard.writeText(url); alert("Link copied."); }
+      } catch (error) { if (error.name !== "AbortError") alert(url); }
+    }), $("qrSave"));
     $("qrSave").onclick = () => Object.assign(el("a"), { href: $("qrCanvas").toDataURL(), download: "mubkypay-demo-qr.png" }).click();
   }
 
@@ -154,9 +119,7 @@
       chat.replaceChildren(...(current.messages || []).map(m => el("p", (m.from === "admin" ? "Admin: " : "You: ") + m.text)));
       form.onsubmit = event => {
         event.preventDefault();
-        current.messages = [...(current.messages || []), { from: "user", text: values(form).text }].slice(-50);
-        saveAccounts();
-        service("help");
+        send("message", { text: values(form).text }).then(() => service("help")).catch(failed);
       };
       $("pageContent").append(el("h3", "Help chat"), chat, form);
     }
@@ -216,21 +179,6 @@
 
   const code = Object.assign(el("input"), { id: "referral", placeholder: "Referral code (optional)", inputMode: "numeric", maxLength: 10 });
   $("registerForm").querySelector("button.primary").before(code);
-  let pendingCode = "";
-  $("registerForm").addEventListener("submit", () => pendingCode = code.value.trim(), true);
-  const baseWallet = showWallet;
-  showWallet = () => {
-    const friend = pendingCode && current.history.length === 0 && byNumber(pendingCode);
-    pendingCode = "";
-    if (friend && friend !== current && (friend.referrals || 0) < 10) {
-      friend.referrals = (friend.referrals || 0) + 1;
-      for (const user of [friend, current]) user.cashback = (user.cashback || 0) + 500;
-      saveAccounts();
-    }
-    code.value = "";
-    baseWallet();
-    runSchedules();
-  };
   const alerts = el("p", "", "form-note");
   $("wallet").prepend(alerts);
   const baseRender = renderWallet;
@@ -241,27 +189,56 @@
     alerts.hidden = !current.alert;
   };
 
-  // ---- Five wrong PINs lock payments for 15 minutes ----
-  const baseFinish = finishTransaction;
-  finishTransaction = () => {
-    const entered = [...document.querySelectorAll(".pin")].map(x => x.value).join("");
-    if (!pendingTransaction || entered.length !== 4) return;
-    if ((current.lockedUntil || 0) > Date.now()) { closePin(); return alert("Too many wrong PINs. Wait 15 minutes."); }
-    if (entered !== current.pin) {
-      current.wrong = (current.wrong || 0) + 1;
-      if (current.wrong >= 5) {
-        current.wrong = 0;
-        current.lockedUntil = Date.now() + 15 * 60000;
-        current.alert = "Someone entered a wrong PIN 5 times on " + new Date().toLocaleString() + ".";
-      }
-      saveAccounts();
-    } else current.wrong = 0;
-    baseFinish();
-  };
-
   // ---- Auto logout after 3 minutes without activity ----
   let active = Date.now();
   ["pointerdown", "keydown", "scroll"].forEach(name => addEventListener(name, () => active = Date.now(), true));
-  setInterval(() => { if (current && Date.now() - active > 180000) logout(); runSchedules(); }, 10000);
-  if (current) { runSchedules(); renderWallet(); }
+  setInterval(() => { if (current && Date.now() - active > 180000) logout(); }, 10000);
+  // Background refresh: redraw the home screen and announce money, without the welcome voice.
+  showWallet.quiet = () => { renderWallet(); window.announceReceived(); };
+  restoreSession();
+})();
+
+// Payment links, install button and a "no internet" warning.
+(() => {
+  const params = new URLSearchParams(location.search);
+  let payee = /^58\d{8}$/.test(params.get("to") || "") ? params.get("to") : "", amount = Number(params.get("amount"));
+  const baseWallet = showWallet;
+  const quiet = showWallet.quiet;
+  showWallet = () => {
+    baseWallet();
+    if (!payee) return;
+    const to = payee;
+    payee = "";
+    history.replaceState(null, "", location.pathname);
+    if (to === current.accountNumber) return;
+    service("transfer");
+    const form = $("pageContent").querySelector("[data-service-form]");
+    if (amount > 0) form.elements.amount.value = amount;
+    form.elements.recipient.value = to;
+    form.elements.recipient.dispatchEvent(new Event("input", { bubbles: true }));
+  };
+  showWallet.quiet = quiet;
+
+  let prompt = null;
+  addEventListener("beforeinstallprompt", event => { event.preventDefault(); prompt = event; });
+  function addInstall() {
+    const install = Object.assign(document.createElement("button"), { type: "button", className: "primary full", textContent: "Install app" });
+    install.onclick = async () => {
+      if (!prompt) return alert("iPhone: tap Share, then Add to Home Screen. Chrome: open the browser menu and choose Install app.");
+      prompt.prompt();
+      await prompt.userChoice;
+      prompt = null;
+    };
+    $("pageContent").querySelector("[data-logout]").before(install);
+  }
+  const baseProfile = showProfile;
+  showProfile = () => { baseProfile(); addInstall(); };
+  $("profileShortcut").addEventListener("click", addInstall);
+
+  const offline = Object.assign(document.createElement("p"), { className: "slip-demo", textContent: "No internet. Money cannot be sent until you reconnect." });
+  document.querySelector(".topbar").after(offline);
+  const check = () => offline.hidden = navigator.onLine;
+  addEventListener("online", check);
+  addEventListener("offline", check);
+  check();
 })();

@@ -112,14 +112,15 @@
 
   // Announce money received, once, when the receiver opens their wallet.
   const baseWallet = showWallet;
-  showWallet = () => {
-    baseWallet();
+  const announce = () => {
     const fresh = current.history.filter(tx => tx.title === "Received demo transfer" && !tx.seen);
     if (!fresh.length) return;
     fresh.forEach(tx => tx.seen = true);
     saveAccounts();
     alertSound(`Demo payment received in M Pay. ${fresh.reduce((sum, tx) => sum + tx.amount, 0)} naira.`);
   };
+  showWallet = () => { baseWallet(); announce(); };
+  window.announceReceived = announce;
 })();
 
 // Original logos for the made-up banks, shown beside the bank picker.
@@ -184,31 +185,29 @@
         authenticatorSelection: { authenticatorAttachment: "platform", userVerification: "required" },
         timeout: 60000
       }});
-      current.fingerprint = encode(credential.rawId);
-      saveAccounts();
+      const result = await send("fingerprint", { credential: encode(credential.rawId) });
+      localStorage.setItem("mubkypay_fp", JSON.stringify({ phone: current.phone, id: current.fingerprint, device: result.device }));
       alert("Fingerprint login is on. Log out to try it.");
     } catch { alert("Fingerprint setup was cancelled or is not available on this device."); }
   }
 
   async function login() {
     if (!supported) return showMessage("authMessage", "Open the app from an https:// address to use fingerprint.");
-    const identity = $("loginUser").value.trim().toLowerCase();
-    const enrolled = Object.values(accounts).filter(a => a.fingerprint &&
-      (!identity || a.username === identity || a.phone === identity));
-    if (!enrolled.length) return showMessage("authMessage", "Log in with your password, then turn on fingerprint under Me.");
+    let saved = null;
+    try { saved = JSON.parse(localStorage.getItem("mubkypay_fp")); } catch {}
+    if (!saved) return showMessage("authMessage", "Log in with your password, then turn on fingerprint under Me.");
     try {
       const result = await navigator.credentials.get({ publicKey: {
         challenge: random(), userVerification: "required", timeout: 60000,
-        allowCredentials: enrolled.map(a => ({ type: "public-key", id: decode(a.fingerprint) }))
+        allowCredentials: [{ type: "public-key", id: decode(saved.id) }]
       }});
-      const found = enrolled.find(a => a.fingerprint === encode(result.rawId));
-      if (!found) throw new Error("Unknown credential");
-      current = found;
-      localStorage.setItem(SESSION, found.phone);
-      $("loginForm").reset();
+      if (encode(result.rawId) !== saved.id) throw new Error("Unknown credential");
+    } catch { return showMessage("authMessage", "Fingerprint not confirmed. Use your password."); }
+    try {
+      const session = await api("deviceLogin", { phone: saved.phone, device: saved.device });
       showMessage("authMessage", "");
-      showWallet();
-    } catch { showMessage("authMessage", "Fingerprint not confirmed. Use your password."); }
+      signIn(session);
+    } catch (error) { showMessage("authMessage", error.message); }
   }
 
   const button = document.createElement("button");
@@ -223,7 +222,7 @@
     toggle.className = "primary full";
     toggle.textContent = current.fingerprint ? "Turn off fingerprint login" : "Turn on fingerprint login";
     toggle.onclick = async () => {
-      if (current.fingerprint) { delete current.fingerprint; saveAccounts(); }
+      if (current.fingerprint) { await send("fingerprint", { credential: "" }).catch(failed); localStorage.removeItem("mubkypay_fp"); }
       else await enable();
       showProfile();
     };
@@ -260,11 +259,9 @@
     $("passwordForm").onsubmit = event => {
       event.preventDefault();
       const data = new FormData(event.target);
-      if (data.get("old") !== current.password) return alert("Current password is incorrect.");
-      current.password = data.get("next");
-      saveAccounts();
-      alert("Demo password updated.");
-      showProfile();
+      send("secret", { what: "password", old: data.get("old"), next: data.get("next") })
+        .then(() => { localStorage.removeItem("mubkypay_fp"); alert("Demo password updated."); showProfile(); })
+        .catch(failed);
     };
   }
 
@@ -468,7 +465,7 @@
         const side = Math.min(image.width, image.height);
         canvas.getContext("2d").drawImage(image, (image.width - side) / 2, (image.height - side) / 2, side, side, 0, 0, 200, 200);
         URL.revokeObjectURL(url);
-        current.photo = canvas.toDataURL("image/jpeg", 0.8);
+        current.photo = canvas.toDataURL("image/jpeg", 0.7);
         try { saveAccounts(); } catch { delete current.photo; alert("Not enough browser storage for this picture."); }
         showProfile();
       };
@@ -693,7 +690,7 @@
 // Help page with common questions.
 (() => {
   const baseService = service;
-  service = action => action === "help" ? openPage("Help", '<h3>Common questions</h3>' + "<details><summary>Is this real money?</summary><p>No. MubkyPay is a demo. No money is received, held or sent, and receipts are not proof of payment.</p></details><details><summary>How do I send money?</summary><p>Tap To MPay, enter the other user's 58 account number, check the name, enter the amount and your PIN.</p></details><details><summary>How do I change my password or PIN?</summary><p>Open Me, then choose Change password or Change demo PIN.</p></details><details><summary>Why can't I send to another phone?</summary><p>This version keeps accounts in one browser. Use the online version for different phones.</p></details><details><summary>I forgot my password</summary><p>The person managing this demo can reset it from the admin page in the same browser.</p></details>") : baseService(action);
+  service = action => action === "help" ? openPage("Help", '<h3>Common questions</h3>' + "<details><summary>Is this real money?</summary><p>No. MubkyPay is a demo. No money is received, held or sent, and receipts are not proof of payment.</p></details><details><summary>How do I send money?</summary><p>Tap To MPay, enter the other user's 58 account number, check the name, enter the amount and your PIN.</p></details><details><summary>How do I change my password or PIN?</summary><p>Open Me, then choose Change password or Change demo PIN.</p></details><details><summary>Can I send to another phone?</summary><p>Yes. Any MubkyPay demo account can receive, using its 58 account number. Both phones need internet.</p></details><details><summary>I forgot my password</summary><p>The person managing this demo can reset it from the admin page.</p></details>") : baseService(action);
   const button = document.createElement("button");
   button.dataset.action = "help";
   button.innerHTML = '<span><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .8-1 1.7M12 17h.01"/></svg></span>Help';
@@ -702,7 +699,7 @@
 
 // Tiers, limits and the admin's announcement.
 (() => {
-  const TIERS = { 1: [10000, 30000], 2: [50000, 100000], 3: [200000, 500000] };
+  const TIERS = { 1: [10000, 30000], 2: [50000, 100000], 3: [200000, 500000], 5: [Infinity, Infinity] };
   const limited = (type, details) => type === "debit" && !details.savings && !details.loan && !details.fx;
   const spentToday = () => current.history.filter(tx => limited(tx.type, tx.details || {}) &&
     new Date(Number(tx.id.slice(2))).toDateString() === new Date().toDateString()).reduce((sum, tx) => sum + tx.amount, 0);
@@ -724,7 +721,7 @@
     baseRender();
     if (!current) return;
     const [each, daily] = TIERS[current.tier || 1];
-    tierBox.textContent = `Tier ${current.tier || 1} · Per transaction ${money(each)} · Daily ${money(daily)} · Used today ${money(spentToday())}`;
+    tierBox.textContent = each === Infinity ? "Tier 5 · Unlimited payments" : `Tier ${current.tier || 1} · Per transaction ${money(each)} · Daily ${money(daily)} · Used today ${money(spentToday())}`;
     let text = "";
     try { text = localStorage.getItem("mubkypay_announcement") || ""; } catch {}
     notice.textContent = "📢 " + text;
